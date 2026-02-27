@@ -99,6 +99,23 @@ Confirmed data available for display:
 - Right panel: `Top5ClustersChart` — stacked horizontal bar chart (active / inactive segments), 380px height
 - `selectedYear` state threads between both charts: clicking a year on the growth chart pins a reference line and highlights the Top-5 bar segments for that year; clicking again unpins
 - Both panels `flex: '1 1 0', minHeight: 380`, grid `alignItems: 'stretch'`
+The Phase 1 section on the landing page surfaces the following content across discrete full-viewport sub-sections:
+
+1. **Hero panel** — phase badge, headline, descriptor, leakage-prevention badge (`min-height: 100vh`)
+2. **Methodology steps** — 4-card grid showing workflow steps (`min-height: calc(100vh - 52px)`)
+3. **Live clustering results** — `ChartPair` showing growth line chart + Top-5 stacked bar chart side-by-side (`min-height: calc(100vh - 52px)`)
+
+Each sub-section uses `padding: 48px 24px` and `min-height: calc(100vh - 52px)` (hero uses `min-height: 100vh`) per the site-wide section sizing standard.
+
+Confirmed data available for display:
+- **200 technology clusters** across **1976–2025** (50 years)
+- **9,361,444 patents** assigned
+
+**Chart Pair (`ChartPair.client.tsx`)**
+- Left panel: `ShadcnDashboardChart` — multi-series growth line chart, 380px height
+- Right panel: `Top5ClustersChart` — stacked horizontal bar chart (active / inactive segments), 380px height
+- `selectedYear` state threads between both charts: clicking a year on the growth chart pins a reference line and highlights the Top-5 bar segments for that year; clicking again unpins
+- Both panels `flex: '1 1 0', minHeight: 380`, grid `alignItems: 'stretch'`
 
 ### Design System Compliance
 
@@ -140,7 +157,31 @@ app/dashboard/page.tsx
 ```
 
 #### Landing Page — Phase 1 Section (`app/page.tsx`)
+#### Interactive Dashboard (`/dashboard`)
 
+The primary Phase 1 visualisation surface is the analytics dashboard, not the landing page.
+
+```
+app/dashboard/page.tsx
+└── <ShadcnDashboardBlock summary={phase1Summary} />   'use client'
+    ├── Tab: Overview
+    │   ├── 3 stat cards (clusters filtered, patents in range, historical coverage)
+    │   ├── <ShadcnDashboardChart />     multi-select growth series line chart (up to 10 clusters)
+    │   └── Aside: search, year range filter, cluster selector, Select top 5 / Clear
+    ├── Tab: Top 10 Clusters
+    │   └── <Top10ClustersChart />       ranked bar chart by total patent count
+    └── Tab: Cluster Histogram
+        └── <ClusterHistogram />         distribution + cumulative coverage
+```
+
+#### Landing Page — Phase 1 Section (`app/page.tsx`)
+
+`Phase1ClusteringSummary/index.tsx` is a **Server Component** that receives `Phase1Summary` as a prop.  
+Current state: sub-components (`ClusterCountSummary`, `TopClustersList`, `GrowthSeriesChart`) are **not rendered**.  
+Content and layout for this section are **deferred — under manual review** to fit the page narrative.
+
+> **Design decision:** No growth series trendline chart will be added to the landing page.  
+> The interactive growth series chart lives exclusively in the `/dashboard` Overview tab.
 `Phase1ClusteringSummary/index.tsx` is a **Server Component** that receives `Phase1Summary` as a prop.  
 Current state: sub-components (`ClusterCountSummary`, `TopClustersList`, `GrowthSeriesChart`) are **not rendered**.  
 Content and layout for this section are **deferred — under manual review** to fit the page narrative.
@@ -173,8 +214,23 @@ Content and layout for this section are **deferred — under manual review** to 
 
 **Landing page components (all in `app/components/phases/Phase1ClusteringSummary/`):**
 
+**Dashboard components (all in `app/components/blocks/`):**
+
 | Component | Path | Notes |
 |-----------|------|-------|
+| `ShadcnDashboardBlock` | `app/components/blocks/ShadcnDashboardBlock.tsx` | `'use client'` — 3-tab dashboard; cluster select, year range, localStorage |
+| `ShadcnDashboardChart.client` | `app/components/blocks/ShadcnDashboardChart.client.tsx` | Multi-select growth series line chart (Recharts) — Overview tab |
+| `Top10ClustersChart.client` | `app/components/blocks/Top10ClustersChart.client.tsx` | Ranked bar chart — Top 10 Clusters tab |
+| `ClusterHistogram.client` | `app/components/blocks/ClusterHistogram.client.tsx` | Distribution + cumulative — Cluster Histogram tab |
+
+**Landing page components (all in `app/components/phases/Phase1ClusteringSummary/`):**
+
+| Component | Path | Notes |
+|-----------|------|-------|
+| `Phase1ClusteringSummary` | `app/components/phases/Phase1ClusteringSummary/index.tsx` | Server component — currently renders no sub-components; deferred |
+| `ClusterCountSummary` | `…/ClusterCountSummary.tsx` | Built — not rendered on landing page |
+| `TopClustersList` | `…/TopClustersList.tsx` | Built — imported but not rendered |
+| `GrowthSeriesChart` | `…/GrowthSeriesChart.tsx` | Built — **not rendered; no plan to add trendline to landing page** |
 | `Phase1ClusteringSummary` | `app/components/phases/Phase1ClusteringSummary/index.tsx` | Server component — currently renders no sub-components; deferred |
 | `ClusterCountSummary` | `…/ClusterCountSummary.tsx` | Built — not rendered on landing page |
 | `TopClustersList` | `…/TopClustersList.tsx` | Built — imported but not rendered |
@@ -182,7 +238,7 @@ Content and layout for this section are **deferred — under manual review** to 
 
 | Route | File | Notes |
 |-------|------|-------|
-| `GET /api/phase1/summary` | `app/api/phase1/summary/route.ts` | Active — reads `phase1_summary.json` (default) or queries Parquet live via DuckDB (`?live=1`); auto-fallback when JSON absent |
+| `GET /api/phase1/summary` | `app/api/phase1/summary/route.ts` | Active — reads `phase1_summary.json` |
 
 ### Modified Files
 
@@ -191,11 +247,19 @@ app/
 ├── page.tsx                                                        ⬜  landing page Phase 1 section — deferred (manual review)
 ├── dashboard/
 │   └── page.tsx                                                    ✅  Phase 1/2/3 analytics dashboard
+├── page.tsx                                                        ⬜  landing page Phase 1 section — deferred (manual review)
+├── dashboard/
+│   └── page.tsx                                                    ✅  Phase 1/2/3 analytics dashboard
 ├── api/
 │   └── phase1/
 │       └── summary/
-│           └── route.ts                                            ✅  reads phase1_summary.json (default) or DuckDB live Parquet (?live=1)
+│           └── route.ts                                            ✅  reads phase1_summary.json
 └── components/
+    ├── blocks/                                                      ✅  dashboard panel components
+    │   ├── ShadcnDashboardBlock.tsx                                ✅  3-tab interactive dashboard
+    │   ├── ShadcnDashboardChart.client.tsx                         ✅  growth series line chart (Overview)
+    │   ├── Top10ClustersChart.client.tsx                           ✅  top 10 ranked bar chart
+    │   └── ClusterHistogram.client.tsx                             ✅  histogram + cumulative
     ├── blocks/                                                      ✅  dashboard panel components
     │   ├── ShadcnDashboardBlock.tsx                                ✅  3-tab interactive dashboard
     │   ├── ShadcnDashboardChart.client.tsx                         ✅  growth series line chart (Overview)
@@ -203,6 +267,10 @@ app/
     │   └── ClusterHistogram.client.tsx                             ✅  histogram + cumulative
     └── phases/
         └── Phase1ClusteringSummary/
+            ├── index.tsx                                           ✅  Server component — currently empty; deferred
+            ├── ClusterCountSummary.tsx                             ✅  built; not rendered on landing page
+            ├── TopClustersList.tsx                                 ✅  built; not rendered on landing page
+            └── GrowthSeriesChart.tsx                               ✅  built; not rendered — no landing page trendline planned
             ├── index.tsx                                           ✅  Server component — currently empty; deferred
             ├── ClusterCountSummary.tsx                             ✅  built; not rendered on landing page
             ├── TopClustersList.tsx                                 ✅  built; not rendered on landing page
@@ -220,6 +288,8 @@ app/
 | Output Parquet matches confirmed schema | `cluster_assignments.parquet` columns: `patent_id`, `year`, `clusterId`, `title`, `clusterName` |
 | Clustering params and seeds recorded | Notebook markdown cell or config block |
 | No citation analysis in Phase 1 | No citation columns in output schema |
+| UI shows cluster count and top clusters | Overview stat cards + `Top10ClustersChart` (Top 10 Clusters tab) render |
+| Growth series visualised | `ShadcnDashboardChart` renders multi-select trend lines in dashboard Overview tab — **no trendline on landing page** |
 | UI shows cluster count and top clusters | Overview stat cards + `Top10ClustersChart` (Top 10 Clusters tab) render |
 | Growth series visualised | `ShadcnDashboardChart` renders multi-select trend lines in dashboard Overview tab — **no trendline on landing page** |
 
@@ -267,17 +337,18 @@ print(f"Clusters: {ca['clusterId'].nunique()} | Patents: {len(ca):,}")
 ## Implementation Status
 
 **OVERALL STATUS: ✅ Dashboard complete · ⬜ Landing page Phase 1 section deferred**
+**OVERALL STATUS: ✅ Dashboard complete · ⬜ Landing page Phase 1 section deferred**
 
+### Python Pipeline
 ### Python Pipeline
 - [x] Phase 1 notebook produces confirmed Parquet output
 - [x] `tools/export_phase1_summary.py` implemented
-- [x] `tools/init_phase1_duckdb.py` implemented — registers 7 Parquet files as DuckDB views in `phase1.duckdb`
 - [x] `data/outputs/phase1/phase1_summary.json` — 200 clusters, 9,361,444 patents, 1976–2025
 - [ ] Add schema validation assertions to notebook (pipeline task)
 - [ ] Replace seed JSON with real Parquet-derived output once Parquet files are placed locally
 
 ### API & Service
-- [x] `GET /api/phase1/summary` route — dual-mode: reads `phase1_summary.json` (default) or queries Parquet via DuckDB (`?live=1`); auto-fallback when JSON absent
+- [x] `GET /api/phase1/summary` route — reads `phase1_summary.json`, returns `ApiResponse<Phase1Summary>`
 - [x] `lib/phase1-service.ts` — Server Component-friendly service
 
 ### Dashboard (`/dashboard`) — ✅ Complete
@@ -304,6 +375,11 @@ print(f"Clusters: {ca['clusterId'].nunique()} | Patents: {len(ca):,}")
 
 ### Key Design Decisions
 
+- `EARLY_WINDOW_YEARS` stat removed from Phase 1 — that concept belongs exclusively to Phase 2
+- `growth_series.parquet` confirmed shape: 9,976 × 3 (200 clusters × ~50 years, 1976–2025)
+- Growth series trendline is intentionally **dashboard-only** — not on the landing page
+- `GrowthSeriesChart` uses inline SVG (no Recharts); `ShadcnDashboardChart` uses Recharts
+- Dashboard at `/dashboard` is the single analytics hub for all three phases
 - `EARLY_WINDOW_YEARS` stat removed from Phase 1 — that concept belongs exclusively to Phase 2
 - `growth_series.parquet` confirmed shape: 9,976 × 3 (200 clusters × ~50 years, 1976–2025)
 - Growth series trendline is intentionally **dashboard-only** — not on the landing page
