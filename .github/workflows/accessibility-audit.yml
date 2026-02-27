@@ -1,0 +1,63 @@
+name: Accessibility Audit
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  a11y:
+    name: Run accessibility audit
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Use Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build Next.js app
+        run: npm run build
+
+      - name: Start production server
+        run: |
+          nohup npm run start &>/dev/null &
+          echo "server_started"
+
+      - name: Wait for server
+        run: npx wait-on http://localhost:3000 --timeout 120000
+
+      - name: Run accessibility audit (headless)
+        run: |
+          set +e
+          node tools/a11y/audit_dashboard.js
+          audit_exit=$?
+          echo "audit_exit=$audit_exit" > audit_status.txt
+          set -e
+        env:
+          CI: true
+
+      - name: Upload audit report
+        uses: actions/upload-artifact@v4
+        with:
+          name: a11y-report
+          path: |
+            tmp_a11y_report.json
+            audit_status.txt
+
+      - name: Fail if audit found violations
+        run: |
+          audit_exit=$(sed -n 's/^audit_exit=\([0-9]\+\)$/\1/p' audit_status.txt)
+          echo "Audit exit code: $audit_exit"
+          if [ -z "$audit_exit" ]; then
+            echo "audit status not found"; exit 2
+          fi
+          if [ "$audit_exit" -ne 0 ]; then
+            echo "Accessibility audit failed — see attached artifact tmp_a11y_report.json"; exit $audit_exit
+          fi

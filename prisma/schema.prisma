@@ -1,0 +1,83 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mongodb"
+  url      = env("DATABASE_URL")
+}
+
+/// Patents Raw Ingestion Table
+/// Stores raw patent documents for downstream NLP and analytics
+model PatentsRaw {
+  id                String    @id @default(auto()) @map("_id") @db.ObjectId
+  patentId          String    @unique
+  title             String
+  abstract          String
+  publicationYear   Int
+  assignees         String[]
+  inventors         String[]
+  payload           Json
+  source            String
+  ingestTs          DateTime  @default(now())
+  validated         Boolean   @default(false)
+  validationErrors  Json?
+  requestId         String
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@index([publicationYear])
+  @@index([source])
+  @@index([ingestTs])
+  @@index([validated])
+}
+
+/// Ingestion Metrics for monitoring and observability
+model IngestMetrics {
+  id                String    @id @default(auto()) @map("_id") @db.ObjectId
+  requestId         String    @unique
+  source            String
+  totalRecords      Int
+  successCount      Int
+  failureCount      Int
+  latencyMs         Int
+  createdAt         DateTime  @default(now())
+
+  @@index([source])
+  @@index([createdAt])
+}
+
+/// Validation Errors Log for debugging ingestion issues
+model ValidationErrorLog {
+  id                String    @id @default(auto()) @map("_id") @db.ObjectId
+  requestId         String
+  patentId          String?
+  errorCode         String
+  errorMessage      String
+  payload           Json?
+  createdAt         DateTime  @default(now())
+
+  @@index([requestId])
+  @@index([createdAt])
+  @@index([errorCode])
+}
+
+/// Dataset Metadata for Story 01 Phase 1
+/// Describes the patent dataset context, time coverage, and fields used in analysis
+model DatasetMetadata {
+  id                String    @id @default(auto()) @map("_id") @db.ObjectId
+  source            String
+  provenance        String?
+  timeCoverageStart Int
+  timeCoverageEnd   Int
+  fieldsUsed        String[]
+  recordCount       Int?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@index([source])
+  @@index([createdAt])
+}

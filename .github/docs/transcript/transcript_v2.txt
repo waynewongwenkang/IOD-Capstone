@@ -1,0 +1,161 @@
+Revised Integrated Transcript (Corrected Phase Structure)
+
+Today, I’m presenting my capstone project, which studies how technologies emerge and evolve over time.
+
+The central aim of the project is to distinguish sustained technological growth from short-lived trends. While many technologies show early momentum, only a subset develop into enduring technological platforms.
+
+The research question is:
+
+Can early-stage signals from technology data be used to estimate which technologies are more likely to experience sustained long-term growth?
+
+The objective is not to predict absolute success, but to produce a relative growth likelihood score based on observable early patterns.
+
+Conceptual Framing
+
+Patent counts capture innovation activity, while forward citations proxy technological influence and knowledge spillovers.
+
+The project tests two central hypotheses:
+
+H1 — Citation Influence Hypothesis
+Technology clusters that accumulate higher forward citations per patent are more likely to exhibit sustained long-term growth.
+
+H2 — Early Signal Hypothesis
+Early-stage citation intensity, measured within a fixed post-publication window, is positively associated with the likelihood of sustained growth in a technology cluster.
+
+Citations are treated as a proxy for technological influence rather than economic success. The study tests whether early influence signals contain predictive information about future persistence.
+
+Dataset
+
+The dataset is sourced from the PatentView platform, which provides structured access to patent data maintained by the United States Patent and Trademark Office.
+
+Each patent record includes:
+
+Title
+
+Abstract
+
+Publication year
+
+Forward citation data
+
+Patents are used as time-stamped records of innovation activity across industries.
+
+All processed datasets and intermediate outputs are stored in Parquet format to ensure reproducibility, efficient storage, and compatibility with analytical tools.
+
+System Overview
+
+The system is structured into three sequential phases:
+
+Technology identification and grouping
+
+Analysis of drivers of sustained growth
+
+Assessment of emerging technologies
+
+Heavy computation operates on structured Parquet datasets, while the prototype interface consumes summarised outputs.
+
+Phase 1: Technology Identification and Growth Tracking
+
+In Phase 1, patent titles and abstracts are processed using natural language processing techniques.
+
+Text is cleaned, normalised, tokenised, and transformed into numerical vector representations.
+
+Using unsupervised clustering based on textual similarity, patents are grouped into technology clusters. Each cluster represents a coherent technology domain.
+
+For each cluster, annual patent counts are computed to construct time-series growth trajectories.
+
+The outputs of this phase include:
+
+Cluster assignments
+
+Yearly patent counts per cluster
+
+These outputs are stored as structured Parquet datasets for downstream analysis.
+
+Phase 1 focuses purely on structural grouping and growth tracking. Citation-based impact analysis is introduced in Phase 2.
+
+Phase 2: Drivers of Sustained Growth
+
+In Phase 2, clusters are analysed and labelled based on observed growth patterns.
+
+Sustained growth is operationalised relative to the empirical distribution of cluster growth trajectories, avoiding arbitrary thresholds.
+
+This phase introduces citation-weighted impact measures.
+
+For each cluster, the following early-stage features are extracted:
+
+Early patent growth rate
+
+Growth volatility
+
+Initial cluster size
+
+Early citation intensity (forward citations per patent within a fixed window)
+
+Citation-weighted impact per year
+
+Citation dispersion metrics
+
+Citation-weighted impact allows the project to distinguish between clusters that grow in volume and those that generate technological influence.
+
+A statistical or machine learning model is trained to test whether early citation signals and growth characteristics are associated with sustained long-term growth.
+
+Interpretability is emphasised to identify which early signals matter most.
+
+All features, labels, and model outputs are stored in Parquet format to ensure traceability.
+
+Phase 3: Assessment of Emerging Technologies
+
+In Phase 3, the trained model is applied to recent or emerging clusters using only early-stage data.
+
+The model outputs a relative growth likelihood score for each cluster.
+
+This score estimates the probability that a cluster will experience sustained growth relative to peers.
+
+Project Governance and Timeline Tracking
+
+In addition to the analytical framework, the project includes a structured timeline tracker.
+
+The tracker documents:
+
+Planned milestones
+
+Phase-level deliverables
+
+Iteration cycles
+
+Expected completion dates
+
+At the beginning of the presentation, the project is introduced with:
+
+Motivation
+
+Research question
+
+Hypotheses
+
+Objectives
+
+Planned timeline
+
+This ensures alignment between conceptual objectives and implementation milestones.
+
+End-to-End Scope
+
+This capstone project delivers an end-to-end workflow — from raw patent text to structured growth likelihood estimation.
+
+It integrates:
+
+NLP-based clustering
+
+Time-series growth analysis
+
+Citation-based influence measurement
+
+Interpretable modelling
+
+Structured data storage
+
+Timeline governance
+
+The result is a reproducible analytical framework for assessing the relative growth potential of emerging technologies using early-stage signals.

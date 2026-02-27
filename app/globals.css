@@ -1,0 +1,195 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ─── Base resets ─────────────────────────────── */
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background-color: #000000;
+  color: #f5f5f7;
+  font-family: "SF Pro Display", "SF Pro Text", -apple-system, BlinkMacSystemFont,
+    "Helvetica Neue", Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* ─── Section snap scrolling ─────────────────── */
+.snap-container {
+  scroll-snap-type: y mandatory;
+  overflow-y: scroll;
+  height: 100vh;
+}
+
+.snap-section {
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+}
+
+/* ─── Nav active indicator ────────────────────── */
+.nav-link {
+  position: relative;
+  transition: color 0.2s ease;
+}
+
+.nav-link::after {
+  content: '';
+  position: absolute;
+  bottom: -4px;
+  left: 0;
+  width: 0;
+  height: 1.5px;
+  background: #2997ff;
+  transition: width 0.24s ease;
+}
+
+.nav-link:hover::after,
+.nav-link.active::after {
+  width: 100%;
+}
+
+/* ─── Keyframes ──────────────────────────────── */
+@keyframes fadeInUp {
+  from {
+    opacity: 0;
+    transform: translateY(28px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-in-up {
+  animation: fadeInUp 0.7s ease forwards;
+}
+
+.animate-fade-in-up-delay-1 {
+  animation: fadeInUp 0.7s ease 0.15s forwards;
+  opacity: 0;
+}
+
+.animate-fade-in-up-delay-2 {
+  animation: fadeInUp 0.7s ease 0.3s forwards;
+  opacity: 0;
+}
+
+.animate-fade-in-up-delay-3 {
+  animation: fadeInUp 0.7s ease 0.45s forwards;
+  opacity: 0;
+}
+
+/* ─── Phase section backgrounds ─────────────── */
+.section-dark   { background-color: #000000; }
+.section-surface { background-color: #1d1d1f; }
+.section-card   { background-color: #2c2c2e; }
+
+/* ─── Responsive tweaks ───────────────────────── */
+@media (max-width: 640px) {
+  .nav-inner {
+    padding: 0 12px !important;
+    height: 48px !important;
+  }
+
+  .nav-inner ul {
+    gap: 16px !important;
+  }
+
+  /* Reduce hero content width on small screens */
+  #intro-content {
+    padding-left: 12px !important;
+    padding-right: 12px !important;
+    max-width: 92% !important;
+  }
+
+  /* Make hero figure smaller on phones */
+  .hero-figure {
+    opacity: 0.06 !important;
+    transform: scale(0.9) !important;
+  }
+}
+
+@media (min-width: 641px) and (max-width: 1024px) {
+  /* Tablet tweaks */
+  .nav-inner {
+    padding: 0 18px !important;
+  }
+
+  .hero-figure {
+    opacity: 0.07;
+    transform: scale(0.95);
+  }
+}
+
+/* Accessibility: ensure links are visually distinguishable (underline) */
+a {
+  text-decoration: underline !important;
+  text-underline-offset: 2px !important;
+}
+
+/* Chart legend: wrap items and prevent overflow */
+[aria-label="Chart legend"] {
+  display: flex !important;
+  gap: 0.5rem !important;
+  margin-top: 0.5rem !important;
+  flex-wrap: wrap !important; /* allow items to move to next line */
+  align-items: center;
+}
+
+/* Limit label width inside legend and gracefully truncate long names */
+[aria-label="Chart legend"] .text-sm {
+  max-width: 220px;
+  display: inline-block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Ensure legend buttons don't force container growth */
+[aria-label="Chart legend"] button {
+  max-width: calc(50vw - 48px);
+}
+
+/* ------------------------------------------------------------------
+   Standardize Phase sections to one viewport height
+   - Targets elements with id starting with "phase" (phase1, phase2, ...)
+   - Ensures each phase occupies one full viewport and centers content
+   - Keeps rule in global CSS so individual files do not need edits
+   ------------------------------------------------------------------ */
+:root {
+  --phase-vertical-padding: 48px;
+  --phase-horizontal-padding: 24px;
+  --nav-height: 52px; /* header/nav height to subtract from 100vh when needed */
+}
+
+/* Apply consistent layout and padding to all phase sections. Use calc(100vh - nav) to
+   ensure the visible area matches the viewport below the fixed header. The !important
+   flags are deliberate to override any inline styles that were previously used. */
+section[id^="phase"] {
+  min-height: calc(100vh - var(--nav-height)) !important;
+  padding: var(--phase-vertical-padding) var(--phase-horizontal-padding) !important;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+/* Specific override for problem-statement and any similarly-named section that used inline styles */
+#problem-statement,
+section[id^="problem"] {
+  min-height: calc(100vh - var(--nav-height)) !important;
+  padding: var(--phase-vertical-padding) var(--phase-horizontal-padding) !important;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Optional helper class for finer control (use on a section to opt-in) */
+.full-viewport-section {
+  min-height: calc(100vh - var(--nav-height));
+  padding: var(--phase-vertical-padding) var(--phase-horizontal-padding);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
