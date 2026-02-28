@@ -2,29 +2,28 @@
  * @file app/dashboard/page.tsx
  * @description Phase 1/2/3 analytics dashboard.
  *
- * Async Server Component. Displays live Phase 1 clustering results and
- * placeholder panels for Phase 2 and Phase 3 (to be populated as each
- * phase is completed and its Parquet outputs are available).
+ * Async Server Component. Displays live Phase 1 clustering results and the
+ * Phase 2 drivers summary when data files are present, with a pending state
+ * when they are not. Phase 3 remains a placeholder until its pipeline runs.
  *
  * @module dashboard
  *
  * @inputs  Phase 1 summary via lib/phase1-service
+ *          Phase 2 summary via lib/phase2-service
  * @outputs Analytics dashboard JSX at /dashboard
  *
- * @assumptions
- * - Phase 1 Parquet outputs have been exported via tools/export_phase1_summary.py
- * - Phase 2 and Phase 3 outputs are not yet available (placeholder state)
- *
- * Leakage prevention: only Phase 1 structural outputs (clusters, growth series)
- * are displayed. No outcome labels or Phase 2/3 derived features are shown.
+ * Leakage prevention: Phase 1 structural outputs only (no outcome labels).
+ * Phase 2 displays derived post hoc labels only after model training is complete.
  */
 
 import React from 'react';
 import Link from 'next/link';
 
 import { getPhase1Summary } from '@/lib/phase1-service';
+import { getPhase2Summary } from '@/lib/phase2-service';
 import NavBar from '@/app/components/layout/NavBar';
 import Phase1ClusteringSummary from '@/app/components/phases/Phase1ClusteringSummary';
+import Phase2DriversSummary from '@/app/components/phases/Phase2DriversSummary';
 import ShadcnDashboardBlock from '@/app/components/blocks/ShadcnDashboardBlock';
 
 // ── Shared layout tokens ────────────────────────────────────────────────────
@@ -187,7 +186,10 @@ function PhasePlaceholder({
  * @returns {Promise<JSX.Element>}
  */
 export default async function DashboardPage() {
-  const phase1Result = await getPhase1Summary();
+  const [phase1Result, phase2Result] = await Promise.all([
+    getPhase1Summary(),
+    getPhase2Summary(),
+  ]);
 
   return (
     <>
@@ -286,16 +288,19 @@ export default async function DashboardPage() {
               phase="Phase 2"
               label="Drivers of Sustained Growth"
               color={PHASE2_COLOR}
-              status="pending"
+              status={phase2Result.success ? 'complete' : 'pending'}
             />
-            <PhasePlaceholder
-              phase="Phase 2"
-              title="Drivers of Sustained Growth"
-              description="Early-stage features (growth rate, volatility, citation intensity) and
-                interpretable model outputs will appear here once phase2_growth_drivers.ipynb
-                is complete and early_stage_features.parquet has been exported."
-              color={PHASE2_COLOR}
-            />
+
+            {phase2Result.success ? (
+              <Phase2DriversSummary summary={phase2Result.data} />
+            ) : (
+              <PhasePlaceholder
+                phase="Phase 2"
+                title="Drivers of Sustained Growth"
+                description="Feature coefficients, model performance, and hypothesis tests will appear here once the Phase 2 notebook has been run and the output files (phase2_features_complete.parquet, phase2_model_coefficients.csv, phase2_model_performance.csv, phase2_hypothesis_tests.csv) are present in data/outputs/phase2/."
+                color={PHASE2_COLOR}
+              />
+            )}
           </div>
         </section>
 

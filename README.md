@@ -1,58 +1,62 @@
-# Patent Ingestion Platform
+# Patent Technology Evolution — Research Capstone
 
-A secure, scalable batch ingestion system for patent records built with Next.js 14, TypeScript, and Supabase PostgreSQL. Designed for high-throughput patent data ingestion with validation, deduplication, and comprehensive monitoring.
+> Distinguishing long-term technology growth from short-lived trends using early-stage patent signals.
 
-![Status](https://img.shields.io/badge/status-production--ready-brightgreen)
+**Research Question:** Can early-stage signals from technology data be used to estimate which technologies are more likely to experience long-term growth?
+
+![Status](https://img.shields.io/badge/status-in--progress-yellow)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.3-blue)
 ![Next.js](https://img.shields.io/badge/Next.js-14-black)
-![License](https://img.shields.io/badge/license-proprietary-red)
+![Python](https://img.shields.io/badge/Python-3.10+-green)
+![DuckDB](https://img.shields.io/badge/DuckDB-Node-orange)
 
-## Features
+---
 
-✨ **Secure Batch Ingestion**
-- RESTful API for batch patent ingestion
-- API key authentication with rate limiting
-- Support for 1-1000 patents per request
+## System Overview
 
-🔒 **Data Integrity**
-- Request-level tracing with UUIDs
-- Unique constraint enforcement on patent IDs
-- Duplicate detection and upsert support
-- Transaction-safe batch operations
+The system is structured as three sequential analytical phases:
 
-📊 **Comprehensive Validation**
-- Zod schema validation for all inputs
-- Patent ID uniqueness enforcement
-- Publication year range validation
-- Detailed error reporting per record
+| Phase | Goal | Outputs |
+|-------|------|---------|
+| **Phase 1** | Technology identification and growth tracking (NLP + clustering) | `cluster_assignments.parquet`, `growth_series.parquet`, `phase1_summary.json` |
+| **Phase 2** | Drivers of sustained growth (early-stage features + interpretable model) | `phase2_features_complete.parquet`, `phase2_model_coefficients.csv`, `phase2_summary.json` |
+| **Phase 3** | Assessment of emerging technologies (relative likelihood scoring) | `likelihood_scores.parquet`, `scoring_summary.json` |
 
-📈 **Production Monitoring**
-- Real-time metrics dashboard
-- Ingest performance tracking
-- Structured logging with Pino
-- Database query analytics
+No backward information flow between phases. No future-data leakage.
 
-⚡ **High Performance**
-- Chunked batch insertion (500 records/chunk)
-- Connection pooling with Supabase
-- CDN caching with Vercel
-- Optimized PostgreSQL indexes
+---
+
+## Dataset
+
+- **Source:** PatentView (USPTO)
+- **Records:** 9,361,444 patents
+- **Coverage:** 1976–2025
+- **Fields used:** title, abstract, publicationYear, forward citations
+
+---
+
+## Central Hypotheses
+
+**H1 — Citation Influence Hypothesis**
+Technology clusters accumulating higher forward citations per patent are more likely to exhibit sustained long-term growth.
+
+**H2 — Early Signal Hypothesis**
+Early-stage citation intensity (within a fixed post-publication window) is positively associated with sustained growth likelihood.
 
 ---
 
 ## Tech Stack
 
-| Layer | Technology | Version |
-|-------|-----------|---------|
-| **Frontend/API** | Next.js | 14.1+ |
-| **Language** | TypeScript | 5.3+ |
-| **Styling** | TailwindCSS | 3.4+ |
-| **Database** | Supabase PostgreSQL | 15+ |
-| **ORM** | Prisma | 5.7+ |
-| **Validation** | Zod | 3.22+ |
-| **Logging** | Pino | 8.17+ |
-| **Hosting** | Vercel | Latest |
-| **Testing** | Jest | 29.7+ |
+| Layer | Technology | Notes |
+|-------|-----------|-------|
+| **Frontend/API** | Next.js 14 (App Router) | Server + Client Components |
+| **Language** | TypeScript 5.3 | Strict mode |
+| **Styling** | TailwindCSS 3.4 | Apple AirPods Max design reference |
+| **Data Pipeline** | Python 3.10+, pandas, pyarrow | Phase 1–3 notebooks |
+| **Live Parquet Query** | DuckDB (Node) | `GET /api/phase*/summary?live=1` |
+| **Validation** | Zod 3.22 | |
+| **Logging** | Pino 8 | |
+| **Testing** | Jest 29.7 | |
 
 ---
 
@@ -61,60 +65,48 @@ A secure, scalable batch ingestion system for patent records built with Next.js 
 ### Prerequisites
 
 - Node.js 20 or higher
-- npm 10 or higher (or pnpm 8+)
-- Supabase account (or PostgreSQL database)
+- npm 10 or higher
+- Python 3.10+ with `pip` (for running pipeline notebooks and export tools)
 - Git
 
 ### Installation
 
-1. **Clone the repository**
 ```bash
 git clone <repository-url>
-cd patent-ingestion
+cd IOD-Capstone
+npm ci
 ```
 
-2. **Install dependencies**
+### Generate Phase 1 Summary (first-time setup)
+
+Drop Phase 1 Parquet outputs into `data/outputs/phase1/`, then:
+
 ```bash
-npm install
+pip install pandas pyarrow
+python tools/export_phase1_summary.py
 ```
 
-3. **Configure environment variables**
-```bash
-cp .env.example .env.local
-```
+This writes `data/outputs/phase1/phase1_summary.json`.
 
-Edit `.env.local` with your configuration:
-```bash
-# Database
-DATABASE_URL=postgresql://user:password@localhost:5432/patent_db
-SUPABASE_SERVICE_ROLE_KEY=your-service-role-key
+### Start Development Server
 
-# API
-API_KEY_SECRET=generate-with-openssl-rand-base64-32
-NODE_ENV=development
-
-# Logging
-LOG_LEVEL=info
-
-# Features
-FEATURE_INGEST_ENABLED=true
-```
-
-4. **Set up the database**
-```bash
-# Generate Prisma client
-npm run db:generate
-
-# Run migrations
-npm run db:migrate
-```
-
-5. **Start development server**
 ```bash
 npm run dev
 ```
 
-Visit `http://localhost:3000` to view the documentation homepage.
+Visit `http://localhost:3000`.
+
+### Live Parquet Queries via DuckDB
+
+`duckdb` (Node) is already installed. The Phase 1 API route can query Parquet files directly — no export step required:
+
+```bash
+# Uses precomputed JSON (fast)
+curl http://localhost:3000/api/phase1/summary
+
+# Queries Parquet live via DuckDB
+curl http://localhost:3000/api/phase1/summary?live=1
+```
 
 ---
 
@@ -146,32 +138,33 @@ npm run test:coverage    # Coverage report
 ```
 ├── app/                          # Next.js App Router
 │   ├── api/
-│   │   ├── ingest/patents/      # Main ingest endpoint
-│   │   ├── health/              # Health check
-│   │   └── metrics/             # Metrics API
+│   │   ├── phase1/summary/      # GET /api/phase1/summary (JSON + DuckDB live)
+│   │   ├── health/
+│   │   └── metrics/
+│   ├── components/
+│   │   ├── phases/              # Phase-specific UI components
+│   │   └── layout/              # NavBar
 │   ├── dashboard/               # Metrics dashboard
-│   ├── layout.tsx               # Root layout
-│   └── page.tsx                 # Homepage / docs
-├── lib/                         # Core libraries
-│   ├── db.ts                    # Prisma client
-│   ├── auth.ts                  # API key authentication
-│   ├── schemas.ts               # Zod validation schemas
-│   ├── logger.ts                # Pino logging
-│   ├── errors.ts                # Error handling
-│   └── ingest-service.ts        # Business logic
-├── types/                       # TypeScript types
-├── prisma/
-│   ├── schema.prisma            # Database schema
-│   └── migrations/              # Database migrations
-├── __tests__/
-│   ├── unit/                    # Unit tests
-│   ├── integration/             # Integration tests
-│   └── setup.ts                 # Test configuration
-├── docs/
-│   ├── DEPLOYMENT.md            # Deployment guide
-│   ├── API.md                   # API documentation
-│   └── ...
-└── package.json
+│   ├── cv/                      # CV profile page (/cv)
+│   └── page.tsx                 # Landing page
+├── data/
+│   ├── raw/                     # Raw PatentView / USPTO source files
+│   └── outputs/
+│       ├── phase1/              # cluster_assignments.parquet, growth_series.parquet, phase1_summary.json
+│       ├── phase2/              # phase2_features_complete.parquet, phase2_model_coefficients.csv
+│       └── phase3/              # likelihood_scores.parquet
+├── notebooks/
+│   ├── phase1/                  # Phase 1 clustering notebooks
+│   ├── phase2/                  # Phase 2 feature engineering + modeling notebooks
+│   └── phase3/                  # Phase 3 scoring notebooks
+├── tools/
+│   ├── export_phase1_summary.py # Parquet → phase1_summary.json
+│   └── export_phase2_summary.py # Parquet + CSV → phase2_summary.json
+├── lib/                         # Server-side utilities
+├── types/                       # TypeScript domain types
+├── constants/                   # EARLY_WINDOW_YEARS, PHASES, etc.
+├── __tests__/                   # Unit and integration tests
+└── docs/                        # Technical documentation
 ```
 
 ## Accessibility notes
@@ -215,35 +208,19 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY= # Supabase anonymous key
 
 ## API Endpoints
 
-### Health Check
-```bash
-GET /api/health
-Authorization: Bearer <api-key>
-```
+| Method | Route | Description |
+|--------|-------|-------------|
+| `GET` | `/api/phase1/summary` | Phase 1 clusters + growth series (JSON) |
+| `GET` | `/api/phase1/summary?live=1` | Phase 1 live Parquet query via **DuckDB** |
+| `GET` | `/api/health` | Health check |
+| `GET` | `/api/metrics` | System metrics |
 
-### Ingest Patents
-```bash
-POST /api/ingest/patents
-Authorization: Bearer <api-key>
-Content-Type: application/json
+### DuckDB live query behaviour
 
-{
-  "request_id": "uuid",
-  "source": "USPTO",
-  "patents": [...]
-}
-```
-
-### Get Metrics
-```bash
-GET /api/metrics?hours=24&limit=100
-Authorization: Bearer <api-key>
-```
-
-### Metrics Dashboard
-```
-GET /dashboard
-```
+- Default (no `?live=1`): reads from precomputed `data/outputs/phase1/phase1_summary.json` — fast & no dependencies beyond the JSON file.
+- `?live=1`: opens `growth_series.parquet` and `cluster_assignments.parquet` with DuckDB, runs SQL aggregations, returns the same `Phase1Summary` shape.
+- If JSON is missing, the route automatically falls back to live mode.
+- If `duckdb` Node module is missing, the route returns `DUCKDB_NOT_INSTALLED` with a helpful message.
 
 For detailed API documentation, see [docs/API.md](docs/API.md).
 
@@ -470,63 +447,34 @@ psql $DATABASE_URL -c "SELECT 1;"
 
 ---
 
-## Roadmap
+## Reproducibility
 
-### Phase 2
-- [ ] Async processing for large batches
-- [ ] Webhook notifications
-- [ ] GraphQL API support
-- [ ] Multi-source validation
-
-### Phase 3
-- [ ] Data quality scoring
-- [ ] NLP preprocessing
-- [ ] Duplicate detection ML
-- [ ] Advanced analytics
+- Fixed random seeds in clustering and modeling notebooks
+- `EARLY_WINDOW_YEARS` constant defined in `constants/analysis.ts` — used across UI, feature engineering and scoring
+- Phase boundaries are strictly enforced: each phase only reads the previous phase's outputs
+- No data leakage: growth labels are derived post hoc and never used as Phase 1 inputs
 
 ---
 
 ## References
 
+- [PatentView / USPTO](https://patentsview.org)
 - [Next.js Documentation](https://nextjs.org/docs)
-- [Prisma Documentation](https://www.prisma.io/docs)
-- [Supabase Documentation](https://supabase.com/docs)
-- [TypeScript Handbook](https://www.typescriptlang.org/docs)
+- [DuckDB Documentation](https://duckdb.org/docs)
 - [API Documentation](docs/API.md)
-- [Deployment Guide](docs/DEPLOYMENT.md)
-
----
-
-## Support
-
-For issues and questions:
-1. Check the [Troubleshooting Guide](docs/DEPLOYMENT.md#troubleshooting)
-2. Review [API Documentation](docs/API.md)
-3. Check application logs: `vercel logs`
-4. Contact support team
-
----
-
-## License
-
-Proprietary - All rights reserved.
+- [Technical Description](docs/technical-description.md)
 
 ---
 
 ## Changelog
 
-### v1.0.0 (2025-01-15)
-- Initial release
-- Batch ingest endpoint
-- API key authentication
-- Rate limiting
-- Metrics collection
-- Health check endpoint
-- Dashboard UI
-- Comprehensive test suite
+### 2026-02-28
+- Added DuckDB (Node) for live Parquet querying on `/api/phase1/summary?live=1`
+- Added `tools/export_phase2_summary.py` for Phase 2 features + model coefficients export
+- Moved Hypotheses block from Intro into Phase 2 section
+- Created `data/outputs/phase1`, `phase2`, `phase3` folders with README schemas
+- Generated `phase1_summary.json` from 9,361,444 patents across 200 clusters (1976–2025)
 
 ---
 
-**Version:** 1.0.0  
-**Last Updated:** 2025-01-15  
-**Maintained by:** Development Team
+**Last Updated:** 2026-02-28

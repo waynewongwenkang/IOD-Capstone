@@ -15,6 +15,7 @@
 
 import React from 'react';
 // navigation removed — no SectionNav
+import HypothesesBlock from '@/app/components/phases/ProjectIntro/HypothesesBlock';
 
 const FEATURES = [
   {
@@ -162,6 +163,13 @@ export default function Phase2Section() {
             No future data — early window enforced. Zero leakage.
           </div>
         </div>
+
+          {/* ── HYPOTHESES (moved from Intro) ── */}
+          <section className="bg-[#000000] px-6 pb-24 pt-20">
+            <div className="mx-auto max-w-5xl">
+              <HypothesesBlock />
+            </div>
+          </section>
       </div>
 
       {/* ── FEATURE CARDS ── */}

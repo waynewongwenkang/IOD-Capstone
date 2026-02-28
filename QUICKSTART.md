@@ -1,58 +1,47 @@
 # Quick Start Guide
 
-Get up and running with the Patent Ingestion Platform in 5 minutes.
+Get the Patent Technology Evolution capstone running locally in 5 minutes.
 
 ## 1. Prerequisites
 
 - Node.js 20+ ([Download](https://nodejs.org))
 - npm 10+ (or pnpm/yarn)
+- Python 3.10+ (for export tools and notebooks)
 - Git
-- Text editor (VS Code recommended)
+- VS Code (recommended)
 
-## 2. Clone & Setup
+## 2. Clone & Install
 
 ```bash
-# Clone repository
 git clone <repository-url>
-cd patent-ingestion
-
-# Install dependencies
-npm install
+cd IOD-Capstone
+npm ci
 ```
 
-## 3. Configure Environment
+## 3. (Optional) Configure Environment
+
+No environment variables are required for local development. The app will work out of the box once Phase 1 outputs are present.
+
+## 4. Generate Phase 1 Summary
+
+Drop your Phase 1 Parquet files into `data/outputs/phase1/`:
+
+- `cluster_assignments.parquet`
+- `growth_series.parquet`
+
+Then run the export tool:
 
 ```bash
-# Copy environment template
-cp .env.example .env.local
+# Install Python deps (first time only)
+pip install pandas pyarrow
 
-# Edit .env.local and add:
-# DATABASE_URL=postgresql://...
-# API_KEY_SECRET=<generate-random-key>
+# Run exporter
+python tools/export_phase1_summary.py
 ```
 
-### Generate API Key
+This writes `data/outputs/phase1/phase1_summary.json`.
 
-```bash
-# Option 1: OpenSSL
-openssl rand -base64 32
-
-# Option 2: Node.js
-node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
-```
-
-## 4. Database Setup
-
-```bash
-# Generate Prisma client
-npm run db:generate
-
-# Run migrations
-npm run db:migrate
-
-# (Optional) Load seed data
-npm run db:seed
-```
+> **Alternatively** — use the live DuckDB API route (no export needed, see below).
 
 ## 5. Start Development
 
@@ -66,45 +55,24 @@ Visit `http://localhost:3000` in your browser.
 
 ## Testing the API
 
-### Get API Key from Environment
+### Phase 1 Summary — precomputed JSON (fast)
 
 ```bash
-export API_KEY=$API_KEY_SECRET
-echo $API_KEY
+curl http://localhost:3000/api/phase1/summary
 ```
 
-### Test Health Check
+### Phase 1 Summary — live DuckDB query (reads Parquet directly)
 
 ```bash
-curl -H "Authorization: Bearer $API_KEY" \
-  http://localhost:3000/api/health
+curl "http://localhost:3000/api/phase1/summary?live=1"
 ```
 
-### Ingest Sample Patents
+DuckDB is already installed as a Node dependency. The live route opens `growth_series.parquet` and `cluster_assignments.parquet`, runs SQL aggregations, and returns the same `Phase1Summary` JSON shape.
+
+### Health Check
 
 ```bash
-curl -X POST http://localhost:3000/api/ingest/patents \
-  -H "Authorization: Bearer $API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "request_id": "550e8400-e29b-41d4-a716-446655440000",
-    "source": "test-source",
-    "patents": [
-      {
-        "patent_id": "US1234567B2",
-        "title": "Sample Patent",
-        "abstract": "This is a sample patent abstract for testing",
-        "publication_year": 2023
-      }
-    ]
-  }'
-```
-
-### View Metrics
-
-```bash
-curl -H "Authorization: Bearer $API_KEY" \
-  http://localhost:3000/api/metrics?hours=24
+curl http://localhost:3000/api/health
 ```
 
 ---
@@ -135,13 +103,20 @@ npm run test:coverage    # Coverage report
 ## Folder Structure
 
 ```
-├── app/             # Next.js pages and API routes
-├── lib/             # Core logic and utilities
-├── types/           # TypeScript types
-├── prisma/          # Database schema and migrations
-├── __tests__/       # Test suite
-├── docs/            # Documentation
-└── public/          # Static assets
+├── app/                    # Next.js App Router (UI + API routes)
+├── data/
+│   ├── raw/               # Raw PatentView / USPTO files
+│   └── outputs/
+│       ├── phase1/        # Parquet + phase1_summary.json
+│       ├── phase2/        # Parquet + phase2_summary.json
+│       └── phase3/        # Parquet + scoring_summary.json
+├── notebooks/             # Phase 1/2/3 Jupyter notebooks
+├── tools/                 # Export scripts (Python)
+├── lib/                   # Server-side utilities
+├── types/                 # TypeScript domain types
+├── constants/             # EARLY_WINDOW_YEARS, PHASES
+├── __tests__/             # Unit + integration tests
+└── docs/                  # Technical documentation
 ```
 
 ---
@@ -150,13 +125,14 @@ npm run test:coverage    # Coverage report
 
 | File | Purpose |
 |------|---------|
-| `app/api/ingest/patents/route.ts` | Main ingest endpoint |
-| `lib/ingest-service.ts` | Core business logic |
-| `lib/schemas.ts` | Validation schemas |
-| `prisma/schema.prisma` | Database schema |
-| `__tests__/` | Test files |
-| `docs/API.md` | API documentation |
-| `docs/DEPLOYMENT.md` | Production deployment |
+| `app/api/phase1/summary/route.ts` | Phase 1 API — JSON + live DuckDB |
+| `tools/export_phase1_summary.py` | Exports Parquet → `phase1_summary.json` |
+| `tools/export_phase2_summary.py` | Exports Phase 2 Parquet + CSV → `phase2_summary.json` |
+| `constants/analysis.ts` | `EARLY_WINDOW_YEARS`, `PHASES` constants |
+| `types/index.ts` | All domain TypeScript types |
+| `data/outputs/phase1/` | Phase 1 output files |
+| `docs/API.md` | API route reference |
+| `docs/technical-description.md` | Full technical description |
 
 ---
 

@@ -121,66 +121,115 @@ export interface Phase1Summary {
 
 // =============================================================================
 // Phase 2 — Drivers of Sustained Growth
-// ⚠️  PLACEHOLDER SCHEMAS — column names and types are based on design intent.
-// Update this entire section once phase2_growth_drivers.ipynb is complete and
-// the actual Parquet files (early_stage_features.parquet, growth_labels.parquet,
-// model_outputs.parquet) have been inspected.
-// Also update: data/outputs/phase2/README.md
+// Schemas derived from actual Phase 2 notebook outputs:
+//   phase2_features_complete.parquet
+//   phase2_model_coefficients.csv
+//   phase2_model_performance.csv
+//   phase2_hypothesis_tests.csv
 // =============================================================================
 
 /**
- * Early-stage features extracted using only the first EARLY_WINDOW_YEARS of data.
- * No future information is permitted in these fields.
+ * One row from phase2_features_complete.parquet.
+ * Contains early-stage engineered features (Years 0-2) and three target variables.
  *
- * ⚠️  Placeholder — verify all column names against actual Parquet output.
- * Parquet: data/outputs/phase2/early_stage_features.parquet
+ * Leakage prevention: early_* columns use only the first EARLY_WINDOW_YEARS
+ * of each cluster's history. Target columns are derived post hoc and must NOT
+ * be fed back into Phase 1 or Phase 3 feature engineering.
+ *
+ * Parquet: data/outputs/phase2/phase2_features_complete.parquet
  */
-export interface EarlyStageFeatures {
-  clusterId: number;
-  clusterName: string;
-  earlyGrowthRate: number;
-  growthVolatility: number;
-  initialTechSize: number;
-  earlyCitationIntensity: number;
-  citationWeightedImpact: number;
-  citationDispersion: number;
-  /** Number of early years used — must equal EARLY_WINDOW_YEARS constant */
-  windowYears: number;
+export interface Phase2ClusterFeature {
+  /** Unique cluster identifier — matches clusterId in Phase 1 outputs */
+  cluster_label: number;
+  /** Log of total patent count in Years 0-2 (scale proxy) */
+  early_scale: number;
+  /** Linear trend of patent counts in Years 0-2 (momentum proxy) */
+  early_growth_slope: number;
+  /** Rate of change in growth in Years 0-2 (acceleration proxy) */
+  early_acceleration: number;
+  /** Standard deviation of patent counts in Years 0-2 (stability proxy) */
+  early_volatility: number;
+  /** Cohort-normalised citation score in Years 0-2 (quality proxy) */
+  early_quality_z: number;
+  /** TARGET 1 — Survival: 1 = Sustained Growth, 0 = Tapered/Died */
+  sustained_growth: 0 | 1;
+  /** TARGET 2 — Empire: total lifetime forward citations */
+  total_cluster_citations: number;
+  /** TARGET 3 — Diamond: future average citation percentile */
+  Y_avg_quality: number;
 }
 
 /**
- * Growth label assigned to a cluster based on its full historical trajectory.
- * Labels are derived post hoc and must NOT be used in Phase 1 or feature engineering.
+ * One row from phase2_model_coefficients.csv (the "Trade-off Table").
+ * Standardised coefficients from Logistic (Survival) and Ridge (Empire, Diamond) models.
  *
- * Parquet: data/outputs/phase2/growth_labels.parquet
+ * CSV: data/outputs/phase2/phase2_model_coefficients.csv
  */
-export interface GrowthLabel {
-  clusterId: number;
-  clusterName: string;
-  label: 'LONG_TERM' | 'SHORT_LIVED';
-}
-
-/**
- * Interpretable driver importance output from Phase 2 model.
- *
- * Parquet: data/outputs/phase2/model_outputs.parquet
- */
-export interface DriverImportance {
+export interface Phase2ModelCoefficient {
+  /** Feature name (from the 'Unnamed: 0' column in the source CSV) */
   feature: string;
-  importance: number;
-  direction: 'positive' | 'negative';
+  /** Logistic regression coefficient for Survival (Sustained Growth) */
+  survival: number;
+  /** Ridge regression coefficient for Empire (Total Impact) */
+  empire: number;
+  /** Ridge regression coefficient for Diamond (Future Quality) */
+  diamond: number;
+}
+
+/**
+ * One row from phase2_model_performance.csv.
+ * Model accuracy metrics for transparency / model card display.
+ *
+ * CSV: data/outputs/phase2/phase2_model_performance.csv
+ */
+export interface Phase2ModelPerformance {
+  /** Model name, e.g. "Survival (Logistic)" */
+  model: string;
+  /** Metric name, e.g. "Accuracy", "ROC-AUC", "R2" */
+  metric: string;
+  /** Numeric score */
+  value: number;
+  /** Plain-English explanation of the score */
+  description: string;
+}
+
+/**
+ * One row from phase2_hypothesis_tests.csv.
+ * Statistical significance results for Survival model features.
+ *
+ * CSV: data/outputs/phase2/phase2_hypothesis_tests.csv
+ */
+export interface Phase2HypothesisTest {
+  /** Feature name */
+  feature: string;
+  /** Logistic regression coefficient (effect size) */
+  coefficient: number;
+  /** p-value — probability the result is due to chance */
+  pValue: number;
+  /** Significance stars: "***" (p<0.01), "**" (p<0.05), "*" (p<0.1), "ns" */
+  significance: string;
+  /** Conclusion: "Reject H0" or "Fail to Reject H0" */
+  evidence: string;
 }
 
 /**
  * Shape of the /api/phase2/summary response.
+ * Combines all four Phase 2 data sources into a single payload.
  */
 export interface Phase2Summary {
-  windowYears: number;
   totalClusters: number;
-  longTermCount: number;
-  shortLivedCount: number;
-  topDrivers: DriverImportance[];
-  features: EarlyStageFeatures[];
+  /** Clusters classified as sustained growth (sustained_growth = 1) */
+  sustainedCount: number;
+  /** Clusters classified as tapered / short-lived (sustained_growth = 0) */
+  notSustainedCount: number;
+  /** Rows from phase2_features_complete.parquet (may be empty while pending) */
+  features: Phase2ClusterFeature[];
+  /** Rows from phase2_model_coefficients.csv */
+  modelCoefficients: Phase2ModelCoefficient[];
+  /** Rows from phase2_model_performance.csv */
+  modelPerformance: Phase2ModelPerformance[];
+  /** Rows from phase2_hypothesis_tests.csv */
+  hypothesisTests: Phase2HypothesisTest[];
 }
 
 // =============================================================================

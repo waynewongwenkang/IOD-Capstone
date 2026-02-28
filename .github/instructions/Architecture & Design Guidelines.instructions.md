@@ -44,14 +44,15 @@ No additional brand identity is introduced beyond what is required for clarity.
 - Large, atmospheric background imagery of prominent technology leaders is allowed **only as subtle, low-contrast backdrops** behind primary content.
 - Imagery must remain secondary to analytical content and must not introduce any brand identity beyond the design reference.
 
-#### Introduction Section — Six Sequential Full-Viewport Regions
-The landing page introduction (`IntroSection`) is structured as six sequential full-viewport sections:
+#### Introduction Section — Five Sequential Full-Viewport Regions
+The landing page introduction (`IntroSection`) is structured as five sequential full-viewport sections:
 1. **Hero** — eyebrow, display headline, research question subhead, CTA pills, dataset badge, scroll indicator.
 2. **Problem Statement** (`bg: #000000`) — single dark card with 3-bullet contextual framing of the challenge.
 3. **Objective** (`bg: #1d1d1f`) — "Interpretable. Not predictive." card with relative likelihood framing and a **Model Principles** subsection (four pill-styled items).
 4. **Dataset** (`bg: #000000`) — `PatentView (USPTO)` card with five-column summary (icons, labels, row counts) for Patent Metadata, Patent Abstracts, US Citations, CPC Classifications, CPC Titles. Also available as a standalone route at `/dataset`.
-5. **Hypotheses** (`bg: #000000`) — H1 and H2 cards side by side.
-6. **Timeline** (`bg: #0b0b0d`) — phase cards from `PHASES` constant; slightly darker than `#000000` to signal the end of the intro flow.
+5. **Timeline** (`bg: #0b0b0d`) — phase cards from `PHASES` constant; slightly darker than `#000000` to signal the end of the intro flow.
+
+> **Note:** The **Hypotheses** section (H1 and H2 cards, `bg: #000000`) was moved out of the landing page `IntroSection` and is now rendered as the first sub-section of the **Phase 2** page, immediately after the Phase 2 hero panel.
 
 All section content wrappers use `maxWidth: 1200px` for consistent page-width alignment across the landing page and all other routes (e.g. `/cv`).
 
@@ -373,6 +374,19 @@ Patents are used as proxies for technological ideas because they are formal, tim
 
 ### Intermediate Data Storage
 All processed datasets and intermediate outputs are stored in **Parquet format** to ensure reproducibility, efficient storage, and compatibility with analytical tools.
+
+### API Data-Reading Pattern
+Next.js API routes read phase outputs using a two-mode strategy:
+- **Default (JSON-first):** Read a precomputed JSON summary (e.g. `phase1_summary.json`) from `data/outputs/phaseN/` for fast, zero-dependency responses.
+- **Live Parquet mode (`?live=1`):** Query the raw Parquet files directly using **DuckDB** (Node.js module). Activated by appending `?live=1` to the request URL, or automatically as a fallback when the JSON summary is absent.
+
+```typescript
+// GET /api/phase1/summary?live=1  → DuckDB queries growth_series.parquet
+//                                    + cluster_assignments.parquet
+// GET /api/phase1/summary         → reads phase1_summary.json (default)
+```
+
+`duckdb` is installed as a production Node dependency (`npm install duckdb`). The route uses a safe `tryRequireDuckDB()` helper to handle environments where the native module is unavailable.
 
 ---
 
@@ -724,8 +738,12 @@ Before submission, ensure:
 - [ ] Follows naming conventions
 - [ ] Apple AirPods Max color palette applied consistently
 - [ ] `--bg-timeline: #0b0b0d` used for timeline section to visually differentiate from hero black
+- [ ] `IntroSection` renders five viewport regions (Hypotheses moved to Phase 2 section)
+- [ ] `HypothesesBlock` (H1/H2) renders as first sub-section of Phase 2, after the Phase 2 hero panel
 - [ ] `maxWidth: 1200px` applied consistently across all section wrappers and page routes
 - [ ] NavBar CV pill link (outlined `#2997ff`) included and linking to `/cv`
 - [ ] CV page uses `rgba(17,17,19,0.6)` semitranslucent background and solid photo placeholder
+- [ ] API routes follow JSON-first / DuckDB live-query pattern (`?live=1` supported; auto-fallback when JSON absent)
+- [ ] `duckdb` listed as production Node dependency in `package.json`
 - [ ] Loading/progress indicators reflect real processing only
 - [ ] Cursor/pointer state indicates active computation only

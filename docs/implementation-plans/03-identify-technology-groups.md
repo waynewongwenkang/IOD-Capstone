@@ -18,6 +18,7 @@
 - PatentView patent records are accessible (titles, abstracts, publication years)
 - `data/outputs/phase1/` directory exists
 - `tools/export_phase1_summary.py` is available to convert Parquet → JSON for Next.js
+- `tools/init_phase1_duckdb.py` is available to register all Parquet files into `phase1.duckdb`
 
 ## Business Requirements
 
@@ -31,29 +32,28 @@
 
 ### Integration Points
 - **Notebook**: `notebooks/phase1/phase1_clustering.ipynb`
-- **Output Parquet**: `data/outputs/phase1/cluster_assignments.parquet`
+- **Output Parquet**: `data/outputs/phase1/` (see full schema table below)
 - **Export script**: `tools/export_phase1_summary.py` → `data/outputs/phase1/phase1_summary.json`
-- **API Route**: `GET /api/phase1/summary` → reads `phase1_summary.json`, returns `ApiResponse<Phase1Summary>`
+- **DuckDB init**: `tools/init_phase1_duckdb.py` → `data/outputs/phase1/phase1.duckdb` (registers all Parquet files as views)
+- **API Route**: `GET /api/phase1/summary` → three-tier reading strategy:
+  1. **Default (JSON-first)**: reads `data/outputs/phase1/phase1_summary.json`
+  2. **Live DB (`?live=1`, preferred)**: opens `phase1.duckdb` and queries `growth_series` + `cluster_assignments` views
+  3. **Live raw (fallback)**: queries individual Parquet files via `read_parquet()` when `phase1.duckdb` is absent
 
 ### Confirmed Phase 1 Output Schema
 
-**`cluster_assignments.parquet`** — Shape: ~9.36M × 5
+> Files marked **Phase 2 Input = Yes** are the handover artefacts read by the API routes and Phase 2 notebooks.
+> `.npy` (feature matrices) and `.joblib` (model artefacts) files are not in this table — they are consumed by scikit-learn pipelines, not by SQL analysis.
 
-| Column | Type | Description |
-|--------|------|-------------|
-| `patent_id` | `int64` | USPTO patent identifier |
-| `year` | `int64` | Publication year |
-| `clusterId` | `int64` | Numeric cluster index (0-based) |
-| `title` | `string` | Patent title |
-| `clusterName` | `string` | Human-readable cluster label |
-
-**`growth_series.parquet`** — Shape: 9,976 × 3
-
-| Column | Type | Description |
-|--------|------|-------------|
-| `clusterId` | `int64` | Cluster index |
-| `year` | `int64` | Publication year |
-| `count` | `int64` | Annual patent count |
+| Category | File | DuckDB View | Schema (columns) | Phase 2 Input |
+|----------|------|-------------|------------------|--------------|
+| Data | `sampled_preload_cpc_full.parquet` | `sampled_preload_cpc_full` | `patent_id`, `year`, `title`, `abstract`, `cpc_tokens`, `text_with_cpc` | No |
+| Clustering | `clusters_tfidf.parquet` | `clusters_tfidf` | `patent_id`, `year`, `cluster_label` | No |
+| Labels | `top_terms_by_cluster_tfidf.parquet` | `top_terms_by_cluster` | `cluster_id`, `n_docs`, `top_terms` | Yes |
+| Labels | `cluster_names_v2_tfidf.parquet` | `cluster_names` | `cluster_label`, `cluster_name_v2` | Yes |
+| Analysis | `cluster_year_counts_tfidf.parquet` | `cluster_year_counts` | `cluster_label`, `year`, `count` | No |
+| **Handover** | **`cluster_assignments.parquet`** | `cluster_assignments` | `patent_id` (str), `year` (int), `clusterId` (int), `clusterName` (str), `title` (str) | **Yes** |
+| **Handover** | **`growth_series.parquet`** | `growth_series` | `clusterId` (int), `year` (int), `count` (int) | **Yes** |
 
 ### TypeScript Interfaces (confirmed in `types/index.ts`)
 
@@ -159,7 +159,7 @@ Content and layout for this section are **deferred — under manual review** to 
 | Unsupervised clustering | Same notebook | Record random seed |
 | Output `cluster_assignments.parquet` | `data/outputs/phase1/` | Matches confirmed schema |
 | Export summary JSON | `tools/export_phase1_summary.py` | Already implemented |
-
+| Init DuckDB database | `tools/init_phase1_duckdb.py` | Creates `phase1.duckdb`; registers all Parquet files as views |
 ### Next.js Tasks
 
 **Dashboard components (all in `app/components/blocks/`):**
@@ -182,7 +182,7 @@ Content and layout for this section are **deferred — under manual review** to 
 
 | Route | File | Notes |
 |-------|------|-------|
-| `GET /api/phase1/summary` | `app/api/phase1/summary/route.ts` | Active — reads `phase1_summary.json` |
+| `GET /api/phase1/summary` | `app/api/phase1/summary/route.ts` | Active — reads `phase1_summary.json` (default) or queries Parquet live via DuckDB (`?live=1`); auto-fallback when JSON absent |
 
 ### Modified Files
 
@@ -194,7 +194,7 @@ app/
 ├── api/
 │   └── phase1/
 │       └── summary/
-│           └── route.ts                                            ✅  reads phase1_summary.json
+│           └── route.ts                                            ✅  reads phase1_summary.json (default) or DuckDB live Parquet (?live=1)
 └── components/
     ├── blocks/                                                      ✅  dashboard panel components
     │   ├── ShadcnDashboardBlock.tsx                                ✅  3-tab interactive dashboard
@@ -235,8 +235,10 @@ describe('Phase1ClusteringSummary', () => {
 });
 
 describe('GET /api/phase1/summary', () => {
-  it('returns success:true with Phase1Summary shape', async () => { /* ... */ });
-  it('returns PHASE1_NOT_READY when JSON file is absent', async () => { /* ... */ });
+  it('returns success:true with Phase1Summary shape (JSON mode)', async () => { /* ... */ });
+  it('returns success:true with Phase1Summary shape via DuckDB (live mode)', async () => { /* ?live=1 */ });
+  it('returns PHASE1_NOT_READY when JSON file is absent and DuckDB unavailable', async () => { /* ... */ });
+  it('auto-falls back to DuckDB when JSON is missing', async () => { /* ... */ });
 });
 
 describe('TopClustersList', () => {
@@ -269,12 +271,13 @@ print(f"Clusters: {ca['clusterId'].nunique()} | Patents: {len(ca):,}")
 ### Python Pipeline
 - [x] Phase 1 notebook produces confirmed Parquet output
 - [x] `tools/export_phase1_summary.py` implemented
+- [x] `tools/init_phase1_duckdb.py` implemented — registers 7 Parquet files as DuckDB views in `phase1.duckdb`
 - [x] `data/outputs/phase1/phase1_summary.json` — 200 clusters, 9,361,444 patents, 1976–2025
 - [ ] Add schema validation assertions to notebook (pipeline task)
 - [ ] Replace seed JSON with real Parquet-derived output once Parquet files are placed locally
 
 ### API & Service
-- [x] `GET /api/phase1/summary` route — reads `phase1_summary.json`, returns `ApiResponse<Phase1Summary>`
+- [x] `GET /api/phase1/summary` route — dual-mode: reads `phase1_summary.json` (default) or queries Parquet via DuckDB (`?live=1`); auto-fallback when JSON absent
 - [x] `lib/phase1-service.ts` — Server Component-friendly service
 
 ### Dashboard (`/dashboard`) — ✅ Complete
