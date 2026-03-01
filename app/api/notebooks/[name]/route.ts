@@ -1,21 +1,35 @@
 import { NextResponse } from 'next/server';
-import { readNotebook } from '@/lib/notebook-service';
+import { readNotebook, notebookIdToPath } from '@/lib/notebook-service';
 
+/**
+ * GET /api/notebooks/[id]         — returns parsed notebook JSON
+ * GET /api/notebooks/[id]?raw=1   — returns raw .ipynb bytes as download
+ *
+ * [id] is a base64url-encoded relative path produced by notebookPathToId.
+ */
 export async function GET(request: Request, { params }: { params: { name: string } }) {
-  const name = params.name;
-  const raw = await readNotebook(name);
+  const id = params.name;
+
+  // Validate the id decodes to a sensible path before reading
+  const relPath = notebookIdToPath(id);
+  if (!relPath || !relPath.endsWith('.ipynb')) {
+    return NextResponse.json({ success: false, error: 'Invalid notebook id' }, { status: 400 });
+  }
+
+  const raw = await readNotebook(id);
   if (!raw) return NextResponse.json({ success: false, error: 'Not found or unreadable' }, { status: 404 });
 
   const url = new URL(request.url);
-  const rawParam = url.searchParams.get('raw');
-  if (rawParam === '1') {
-    // return as attachment-like response
-    return new NextResponse(JSON.stringify(raw), {
+  if (url.searchParams.get('raw') === '1') {
+    const fileName = relPath.split('/').pop() ?? 'notebook.ipynb';
+    return new NextResponse(JSON.stringify(raw, null, 2), {
       status: 200,
-      headers: { 'Content-Type': 'application/octet-stream' },
+      headers: {
+        'Content-Type': 'application/octet-stream',
+        'Content-Disposition': `attachment; filename="${fileName}"`,
+      },
     });
   }
 
-  // Return parsed notebook JSON for viewing
   return NextResponse.json({ success: true, data: raw });
 }

@@ -45,6 +45,7 @@ export default function NavBar() {
   // nav in its active state immediately which prevents the CSS transition
   // from running; toggling after a tick forces the animation.
   const [dashboardUnderlineActive, setDashboardUnderlineActive] = useState<boolean>(false);
+  const [notebooksUnderlineActive, setNotebooksUnderlineActive] = useState<boolean>(false);
 
   const handleScroll = useCallback(() => {
     setScrolled(window.scrollY > 20);
@@ -103,6 +104,20 @@ export default function NavBar() {
       t = window.setTimeout(() => setDashboardUnderlineActive(true), 40);
     } else {
       setDashboardUnderlineActive(false);
+    }
+    return () => {
+      if (t) window.clearTimeout(t);
+    };
+  }, [pathname]);
+
+  // Same animation trick for the Notebooks route.
+  useEffect(() => {
+    let t: number | undefined;
+    if (pathname === '/notebooks' || pathname.startsWith('/notebooks/')) {
+      setNotebooksUnderlineActive(false);
+      t = window.setTimeout(() => setNotebooksUnderlineActive(true), 40);
+    } else {
+      setNotebooksUnderlineActive(false);
     }
     return () => {
       if (t) window.clearTimeout(t);
@@ -253,6 +268,39 @@ export default function NavBar() {
                   bottom: '-2px',
                   left: 0,
                   width: dashboardUnderlineActive ? '100%' : '0%',
+                  height: '1.5px',
+                  background: '#2997ff',
+                  borderRadius: '1px',
+                  transition: 'width 0.24s ease',
+                }}
+              />
+            </button>
+          </li>
+          {/* Notebooks link — same style as Dashboard */}
+          <li>
+            <button
+              onClick={() => router.push('/notebooks')}
+              style={{
+                background: 'none',
+                border: 'none',
+                cursor: 'pointer',
+                fontSize: '13px',
+                fontWeight: 400,
+                color: (pathname === '/notebooks' || pathname.startsWith('/notebooks/')) ? '#f5f5f7' : '#a1a1a6',
+                fontFamily: 'inherit',
+                padding: '4px 0',
+                position: 'relative',
+                display: 'inline-block',
+              }}
+              aria-current={(pathname === '/notebooks' || pathname.startsWith('/notebooks/')) ? 'page' : undefined}
+            >
+              Notebooks
+              <span
+                style={{
+                  position: 'absolute',
+                  bottom: '-2px',
+                  left: 0,
+                  width: notebooksUnderlineActive ? '100%' : '0%',
                   height: '1.5px',
                   background: '#2997ff',
                   borderRadius: '1px',
