@@ -117,6 +117,7 @@ export default function SectionNav() {
 
   // Debugging overlay (enabled by adding ?debug_nav=1 to the URL)
   const [debugState, setDebugState] = useState<{ scrollY: number; activeIdx: number; navigating: boolean; dists: number[] }>({ scrollY: 0, activeIdx: 0, navigating: false, dists: [] });
+  const [isClient, setIsClient] = useState(false);
 
   // ── Scroll-position tracker (manual scrolling only) ──────────────────────
   useEffect(() => {
@@ -141,25 +142,37 @@ export default function SectionNav() {
 
     window.addEventListener('scroll', onScroll, { passive: true });
     onScroll(); // set initial active section on mount
-    // Debug updater
+    // Debug updater (client-only). Use an interval to sample values when
+    // ?debug_nav is present. Ensure timer is cleared on unmount.
     let dbgTimer: ReturnType<typeof setInterval> | null = null;
-    try {
-      const url = new URL(window.location.href);
-      if (url.searchParams.has('debug_nav')) {
-        dbgTimer = setInterval(() => {
-          const dists = SECTION_IDS.map((id) => {
-            const el = document.getElementById(id);
-            if (!el) return Number.POSITIVE_INFINITY;
-            return Math.abs(el.getBoundingClientRect().top - NAV_H);
-          });
-          setDebugState({ scrollY: window.scrollY, activeIdx: bestIdx, navigating: navigatingRef.current, dists });
-        }, 250);
+    if (typeof window !== 'undefined') {
+      try {
+        const url = new URL(window.location.href);
+        if (url.searchParams.has('debug_nav')) {
+          dbgTimer = setInterval(() => {
+            const dists = SECTION_IDS.map((id) => {
+              const el = document.getElementById(id);
+              if (!el) return Number.POSITIVE_INFINITY;
+              return Math.abs(el.getBoundingClientRect().top - NAV_H);
+            });
+            setDebugState((prev) => ({ ...prev, scrollY: window.scrollY, activeIdx, navigating: navigatingRef.current, dists }));
+          }, 250);
+        }
+      } catch (e) {
+        /* ignore in non-browser env */
       }
-    } catch (e) {
-      /* ignore in non-browser env */
     }
-    return () => window.removeEventListener('scroll', onScroll);
+
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      if (dbgTimer) clearInterval(dbgTimer);
+    };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // mark client after mount to avoid hydration mismatches when showing the debug overlay
+  useEffect(() => {
+    setIsClient(true);
+  }, []);
 
   // ── Restore zoom on mount ────────────────────────────────────────────────
   useEffect(() => {
@@ -253,15 +266,23 @@ export default function SectionNav() {
       }}
     >
       {/* Debug overlay — visible when ?debug_nav is present in the URL */}
-      {typeof window !== 'undefined' && new URL(window.location.href).searchParams.has('debug_nav') && (
-        <div style={{ position: 'fixed', left: 18, top: '50%', transform: 'translateY(-50%)', zIndex: 9999, background: 'rgba(0,0,0,0.6)', padding: 8, borderRadius: 8, fontSize: 12, color: '#e5e7eb', width: 220 }}>
-          <div>scrollY: {debugState.scrollY}</div>
-          <div>activeIdx: {activeIdx}</div>
-          <div>navigatingRef: {String(navigatingRef.current)}</div>
-          <div style={{ marginTop: 6 }}>dists:</div>
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>{debugState.dists.map((d, i) => (<span key={i} style={{ fontSize: 11 }}>{i}:{Math.round(d)}</span>))}</div>
-        </div>
-      )}
+      {isClient && (function renderDebug() {
+        try {
+          const url = new URL(window.location.href);
+          if (!url.searchParams.has('debug_nav')) return null;
+        } catch (e) {
+          return null;
+        }
+        return (
+          <div style={{ position: 'fixed', left: 18, top: '50%', transform: 'translateY(-50%)', zIndex: 9999, background: 'rgba(0,0,0,0.6)', padding: 8, borderRadius: 8, fontSize: 12, color: '#e5e7eb', width: 220 }}>
+            <div>scrollY: {debugState.scrollY}</div>
+            <div>activeIdx: {activeIdx}</div>
+            <div>navigatingRef: {String(navigatingRef.current)}</div>
+            <div style={{ marginTop: 6 }}>dists:</div>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>{debugState.dists.map((d, i) => (<span key={i} style={{ fontSize: 11 }}>{i}:{Math.round(d)}</span>))}</div>
+          </div>
+        );
+      })()}
       {/* ── Zoom In ── */}
       <button
         onClick={zoomIn}
