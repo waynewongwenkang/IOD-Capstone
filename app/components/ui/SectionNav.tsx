@@ -29,7 +29,6 @@ const SECTION_IDS: string[] = [
   'problem-statement',
   'objective',
   'dataset',
-  'hypotheses',
   'timeline',
   'phase1',
   'phase2',

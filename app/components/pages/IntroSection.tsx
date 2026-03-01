@@ -492,7 +492,7 @@ export default function IntroSection() {
         </div>
       </div>
 
-      <div id="hypotheses" style={{ background: '#000000', padding: '80px 24px', minHeight: 'calc(100vh - 52px)', position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      <div style={{ background: '#000000', padding: '80px 24px', minHeight: 'calc(100vh - 52px)', position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
         <div style={{ maxWidth: '1200px', margin: '0 auto', padding: '0 12px' }}>
           <div>
             <p
