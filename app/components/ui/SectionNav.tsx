@@ -119,18 +119,20 @@ export default function SectionNav() {
     const onScroll = () => {
       if (navigatingRef.current) return; // ignore during programmatic scrolls
 
+      // Choose the section whose top edge is closest to the nav offset (NAV_H).
+      // This is more stable than measuring visible pixels which can flip mid-scroll
+      // during smooth animations and when sections have large overlapping visibility.
       let bestIdx = 0;
-      let bestVisible = -1;
+      let bestDist = Number.POSITIVE_INFINITY;
       for (let i = 0; i < SECTION_IDS.length; i++) {
         const el = document.getElementById(SECTION_IDS[i]);
         if (!el) continue;
-        const rect       = el.getBoundingClientRect();
-        const topClipped = Math.max(rect.top, NAV_H);
-        const botClipped = Math.min(rect.bottom, window.innerHeight);
-        const visible    = Math.max(0, botClipped - topClipped);
-        if (visible > bestVisible) { bestVisible = visible; bestIdx = i; }
+        const rect = el.getBoundingClientRect();
+        const dist = Math.abs(rect.top - NAV_H);
+        if (dist < bestDist) { bestDist = dist; bestIdx = i; }
       }
-      setActiveIdx(bestIdx);
+      // Only update state when the index actually changes to avoid unnecessary re-renders
+      setActiveIdx((prev) => (prev === bestIdx ? prev : bestIdx));
     };
 
     window.addEventListener('scroll', onScroll, { passive: true });
