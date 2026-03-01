@@ -20,7 +20,7 @@
  * @outputs Fixed-position JSX widget on the right side of the viewport.
  */
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 
 // ─── Section order ───────────────────────────────────────────────────────────
 // Must match the rendered id="" attributes on page sections, top → bottom.
@@ -102,39 +102,35 @@ const Divider = () => (
 export default function SectionNav() {
   const [activeIdx, setActiveIdx]   = useState(0);
   const [zoom, setZoom]             = useState(ZOOM_DEFAULT);
-  const observerRef = useRef<IntersectionObserver | null>(null);
 
-  // ── Track visible section via IntersectionObserver ──────────────────────
+  // ── Track visible section via scroll position ───────────────────────────
+  // IntersectionObserver only fires on threshold crossings, leaving activeIdx
+  // stale when thresholds were already passed. A scroll listener that picks
+  // the section with the greatest visible pixel height is reliable.
   useEffect(() => {
-    // Disconnect any previous observer
-    observerRef.current?.disconnect();
+    const NAV_H = 52;
 
-    const handler: IntersectionObserverCallback = (entries) => {
-      // Find the entry with the greatest intersection ratio that is visible
-      let best: IntersectionObserverEntry | null = null;
-      for (const entry of entries) {
-        if (entry.isIntersecting) {
-          if (!best || entry.intersectionRatio > best.intersectionRatio) {
-            best = entry;
-          }
+    const onScroll = () => {
+      let bestIdx = 0;
+      let bestVisible = -Infinity;
+      for (let i = 0; i < SECTION_IDS.length; i++) {
+        const el = document.getElementById(SECTION_IDS[i]);
+        if (!el) continue;
+        const rect = el.getBoundingClientRect();
+        const topClipped  = Math.max(rect.top, NAV_H);
+        const botClipped  = Math.min(rect.bottom, window.innerHeight);
+        const visiblePx   = botClipped - topClipped;
+        if (visiblePx > bestVisible) {
+          bestVisible = visiblePx;
+          bestIdx = i;
         }
       }
-      if (best) {
-        const idx = SECTION_IDS.indexOf(best.target.id);
-        if (idx !== -1) setActiveIdx(idx);
-      }
+      setActiveIdx(bestIdx);
     };
 
-    observerRef.current = new IntersectionObserver(handler, {
-      threshold: [0.25, 0.5],
-    });
-
-    for (const id of SECTION_IDS) {
-      const el = document.getElementById(id);
-      if (el) observerRef.current.observe(el);
-    }
-
-    return () => observerRef.current?.disconnect();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    onScroll(); // run once on mount to set initial state
+    return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
   // ── Restore zoom on mount (in case of hot reload) ───────────────────────
@@ -144,17 +140,24 @@ export default function SectionNav() {
   }, []);
 
   // ── Navigation ──────────────────────────────────────────────────────────
+  const NAV_H = 52;
+
+  const scrollToId = useCallback((id: string) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    const top = el.getBoundingClientRect().top + window.scrollY - NAV_H;
+    window.scrollTo({ top, behavior: 'smooth' });
+  }, []);
+
   const goUp = useCallback(() => {
     if (activeIdx <= 0) return;
-    const target = SECTION_IDS[activeIdx - 1];
-    document.getElementById(target)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }, [activeIdx]);
+    scrollToId(SECTION_IDS[activeIdx - 1]);
+  }, [activeIdx, scrollToId]);
 
   const goDown = useCallback(() => {
     if (activeIdx >= SECTION_IDS.length - 1) return;
-    const target = SECTION_IDS[activeIdx + 1];
-    document.getElementById(target)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }, [activeIdx]);
+    scrollToId(SECTION_IDS[activeIdx + 1]);
+  }, [activeIdx, scrollToId]);
 
   // ── Zoom ─────────────────────────────────────────────────────────────────
   const applyZoom = (next: number) => {
@@ -252,7 +255,7 @@ export default function SectionNav() {
         {SECTION_IDS.map((id, i) => (
           <button
             key={id}
-            onClick={() => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+            onClick={() => scrollToId(id)}
             title={id.replace(/-/g, ' ')}
             aria-label={`Jump to ${id.replace(/-/g, ' ')}`}
             style={{
