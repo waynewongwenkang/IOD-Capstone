@@ -265,7 +265,7 @@ export default function IntroSection() {
                 fontSize: '11px',
                 letterSpacing: '0.3em',
                 textTransform: 'uppercase',
-                color: '#a1a1a6',
+                color: '#6e6e73',
                 textAlign: 'center',
                 marginBottom: '16px',
               }}
@@ -685,8 +685,16 @@ export default function IntroSection() {
                     style={{
                       padding: '6px 10px',
                       borderRadius: '999px',
-                      background: p.accentColor,
-                      color: '#000000',
+                      background:
+                        p.status === 'complete'
+                          ? '#30d158'
+                          : p.status === 'in-progress'
+                          ? '#ffd60a'
+                          : '#6e6e73',
+                      color:
+                        p.status === 'complete' || p.status === 'in-progress'
+                          ? '#000000'
+                          : '#f5f5f7',
                       fontSize: '12px',
                       fontWeight: 600,
                     }}

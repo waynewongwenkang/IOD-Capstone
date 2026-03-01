@@ -23,6 +23,7 @@ import React from 'react';
 import dynamic from 'next/dynamic';
 
 import type { Phase1Summary } from '@/types';
+import ClusterTermsTags from './ClusterTermsTags';
 
 // ClusterCountSummary, TopClustersList and GrowthSeriesChart removed per request
 
@@ -93,6 +94,91 @@ export default function Phase1ClusteringSummary({ summary: _summary, showTop5 = 
           </div>
         </div>
       </div>
+
+      {/* ── TOP CLUSTER DESCRIPTORS ── */}
+      {clusters.length > 0 && (
+        <div style={{ background: '#1d1d1f', padding: '40px 24px' }}>
+          <div style={{ maxWidth: '1200px', margin: '0 auto' }}>
+            <p
+              style={{
+                fontSize: '11px',
+                letterSpacing: '0.3em',
+                textTransform: 'uppercase',
+                color: '#6e6e73',
+                marginBottom: '8px',
+              }}
+            >
+              Cluster Vocabulary
+            </p>
+            <h3
+              style={{
+                fontSize: '1.5rem',
+                fontWeight: 600,
+                color: '#f5f5f7',
+                marginBottom: '6px',
+                letterSpacing: '-0.01em',
+              }}
+            >
+              Top Cluster Descriptors
+            </h3>
+            <p
+              style={{
+                fontSize: '0.875rem',
+                color: '#6e6e73',
+                marginBottom: '28px',
+                maxWidth: '640px',
+                lineHeight: 1.6,
+              }}
+            >
+              Top 15 TF-IDF terms extracted per cluster using a local vocabulary weighted against the
+              entire corpus. Terms shown are stripped of score suffixes for readability.
+            </p>
+
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))',
+                gap: '12px',
+              }}
+            >
+              {clusters.slice(0, 10).map((c) => (
+                <div
+                  key={c.clusterId}
+                  style={{
+                    background: '#2c2c2e',
+                    borderRadius: '14px',
+                    padding: '16px 18px',
+                    border: '1px solid #3a3a3c',
+                  }}
+                >
+                  <p
+                    style={{
+                      color: '#f5f5f7',
+                      fontWeight: 600,
+                      fontSize: '0.9375rem',
+                      margin: 0,
+                      lineHeight: 1.3,
+                    }}
+                  >
+                    {c.clusterName}
+                  </p>
+                  <p
+                    style={{
+                      color: '#6e6e73',
+                      fontSize: '0.75rem',
+                      margin: '4px 0 0',
+                      lineHeight: 1.4,
+                    }}
+                  >
+                    {c.totalPatents.toLocaleString()} patents · {c.startYear}–{c.endYear}
+                  </p>
+                  <ClusterTermsTags terms={c.topTerms ?? []} maxVisible={8} />
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

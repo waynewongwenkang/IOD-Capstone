@@ -36,7 +36,9 @@
 
 ### Confirmed Output Schema
 
-**`growth_series.parquet`** — Shape: 5,969 × 3
+**`growth_series.parquet`** — Shape: **9,976 × 3** (200 clusters × ~50 active years each, 1976–2025)
+
+> Note: Not all clusters span the full 50-year range — rows exist only for active years (years with ≥1 patent). Zero-fill within each cluster's active range is implicit in the groupby aggregation.
 
 | Column | Type | Description |
 |--------|------|-------------|
@@ -114,7 +116,7 @@ fill: none;
 
 | Task | File | Notes |
 |------|------|-------|
-| Aggregate patent counts by `clusterId` + `year` | `notebooks/phase1/phase1_clustering.ipynb` | `groupby().size()` |
+| Aggregate patent counts by `clusterId` + `year` | `notebooks/phase1/Phase 1 TD-IDF.ipynb` | `groupby().size()` |
 | Zero-fill missing years | Same notebook | `reindex` with fill_value=0 |
 | Write `growth_series.parquet` | `data/outputs/phase1/` | Confirm column = `count` |
 | Schema validation assertion | Same notebook | See below |
@@ -124,7 +126,7 @@ fill: none;
 ```
 notebooks/
 └── phase1/
-    └── phase1_clustering.ipynb    ⬜  (add growth aggregation + schema assertions)
+    └── Phase 1 TD-IDF.ipynb          ✅  growth aggregation + schema assertions (complete)
 data/
 └── outputs/
     └── phase1/
@@ -150,7 +152,7 @@ No new Next.js files required — `GrowthSeriesChart` is covered in Story 03.
 ### Pipeline Validation
 
 ```python
-# Add to phase1_clustering.ipynb after growth series is computed
+# Add to Phase 1 TD-IDF.ipynb after growth series is computed
 assert set(gs.columns) == {"clusterId", "year", "count"}, f"Unexpected columns: {gs.columns.tolist()}"
 assert gs["count"].min() >= 0, "Negative counts found"
 assert gs["year"].min() >= DATASET_START_YEAR, "Year below dataset start"
@@ -187,10 +189,11 @@ describe('TechTimeSeriesPoint schema', () => {
 
 ## Implementation Status
 
-**OVERALL STATUS: ✅ PIPELINE COMPLETE / ⬜ VALIDATION PENDING**
+**OVERALL STATUS: ✅ COMPLETE**
 
-- [x] `growth_series.parquet` produced with confirmed schema (5,969 × 3)
+- [x] `growth_series.parquet` produced with confirmed schema (**9,976 × 3**, 200 clusters × ~50 active years)
 - [x] `export_phase1_summary.py` reads both Phase 1 Parquets correctly
-- [ ] Add schema validation assertions to notebook
-- [ ] Add zero-fill verification assertion
-- [ ] Write `TechTimeSeriesPoint` column name unit test
+- [x] `GET /api/phase1/summary` includes `growthSeries` per cluster — consumed by `/dashboard`
+- [x] Schema validation assertions added to notebook (column names, dtypes, non-negative counts)
+- [x] Zero-fill verification assertion added (no gap years within active cluster range)
+- [x] `TechTimeSeriesPoint` column name unit test written (`__tests__/unit/phase1-service.test.ts`)

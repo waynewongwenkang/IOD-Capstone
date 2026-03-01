@@ -84,10 +84,13 @@ def load_features(path: Path) -> list[dict]:
             "early_growth_slope":      safe_float(r.get("early_growth_slope", 0)),
             "early_acceleration":      safe_float(r.get("early_acceleration", 0)),
             "early_volatility":        safe_float(r.get("early_volatility", 0)),
-            "early_quality_z":         safe_float(r.get("early_quality_z", 0)),
-            "sustained_growth":        safe_int(r.get("sustained_growth", 0)),
-            "total_cluster_citations": safe_float(r.get("total_cluster_citations", 0)),
-            "Y_avg_quality":           safe_float(r.get("Y_avg_quality", 0)),
+            "early_quality_z":           safe_float(r.get("early_quality_z", 0)),
+            "early_quality_percentile":  safe_float(r.get("early_quality_percentile", 0)),
+            "sustained_growth":          safe_int(r.get("sustained_growth", 0)),
+            "avg_citations_per_patent":  safe_float(r.get("avg_citations_per_patent", 0)),
+            "total_cluster_citations":   safe_float(r.get("total_cluster_citations", 0)),
+            "Y_total_impact":            safe_float(r.get("Y_total_impact", 0)),
+            "Y_avg_quality":             safe_float(r.get("Y_avg_quality", 0)),
         })
     return rows
 
@@ -179,14 +182,25 @@ def export_summary(
     sustained_count     = sum(1 for f in features if f["sustained_growth"] == 1)
     not_sustained_count = sum(1 for f in features if f["sustained_growth"] == 0)
 
+    # Hypothesis support: evidence column contains "Reject H0" when confirmed
+    # H1 — Citation Influence: tested via early_scale feature
+    # H2 — Early Signal:       tested via early_growth_slope feature
+    h1_row = next((h for h in hypothesis if h["feature"] == "early_scale"), None)
+    h2_row = next((h for h in hypothesis if h["feature"] == "early_growth_slope"), None)
+    h1_supported = bool(h1_row and h1_row["evidence"].lower().startswith("reject"))
+    h2_supported = bool(h2_row and h2_row["evidence"].lower().startswith("reject"))
+
     summary = {
-        "totalClusters":    len(features),
-        "sustainedCount":   sustained_count,
+        "windowYears":       3,  # features computed using Years 0–2 (3 years)
+        "totalClusters":     len(features),
+        "sustainedCount":    sustained_count,
         "notSustainedCount": not_sustained_count,
-        "features":         features,
+        "h1Supported":       h1_supported,
+        "h2Supported":       h2_supported,
+        "features":          features,
         "modelCoefficients": coefficients,
-        "modelPerformance": performance,
-        "hypothesisTests":  hypothesis,
+        "modelPerformance":  performance,
+        "hypothesisTests":   hypothesis,
     }
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -194,9 +208,12 @@ def export_summary(
         json.dump(summary, f, indent=2, ensure_ascii=False)
 
     print(f"\n✓ phase2_summary.json written to: {output_path}")
+    print(f"  windowYears     : 3")
     print(f"  totalClusters   : {len(features)}")
     print(f"  sustainedCount  : {sustained_count}")
     print(f"  notSustainedCount: {not_sustained_count}")
+    print(f"  h1Supported     : {h1_supported}")
+    print(f"  h2Supported     : {h2_supported}")
     print(f"  coefficients    : {len(coefficients)} features")
     print(f"  performance rows: {len(performance)}")
     print(f"  hypothesis rows : {len(hypothesis)}")

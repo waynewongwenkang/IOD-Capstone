@@ -1,8 +1,8 @@
 ﻿# Technical Description: Patent Technology Evolution Analysis Capstone
 
-**Version:** 3.3  
-**Date:** February 26, 2026  
-**Status:** Phase 1 Complete · Phase 2 / Phase 3 In Progress · Landing Page UI Complete  
+**Version:** 3.4  
+**Date:** March 1, 2026  
+**Status:** Phase 1 Complete · Phase 2 Complete · Phase 3 Complete · Landing Page UI Complete  
 **Target Audience:** Development team, researchers, stakeholders
 
 ---
@@ -21,8 +21,8 @@ Next.js App Router with Server Components (prototype interface only; heavy compu
 **Key Capabilities:**
 - Dataset introduction (PatentView/USPTO source, time coverage, fields)
 - Phase 1: Technology identification and growth tracking (NLP clustering  Parquet)
-- Phase 2: Drivers of sustained growth (early-stage features + interpretable model)  WIP
-- Phase 3: Assessment of emerging technologies (relative likelihood scoring)  WIP
+- Phase 2: Drivers of sustained growth (early-stage features + interpretable model) — Complete
+- Phase 3: Assessment of emerging technologies (relative likelihood scoring) — Complete
 
 ---
 
@@ -55,8 +55,8 @@ The system is structured into three sequential phases. Each phase builds strictl
 | Phase | Objective | Key Output |
 |-------|-----------|------------|
 | **Phase 1** | Technology identification and growth tracking | `cluster_assignments.parquet`, `growth_series.parquet` |
-| **Phase 2** | Drivers of sustained growth | `early_stage_features.parquet`, `growth_labels.parquet`, `model_outputs.parquet` |
-| **Phase 3** | Assessment of emerging technologies | `likelihood_scores.parquet` |
+| **Phase 2** | Drivers of sustained growth | `phase2_features.parquet`, `phase2_model_performance.csv`, `phase2_model_coefficients.csv`, `phase2_hypothesis_tests.csv` |
+| **Phase 3** | Assessment of emerging technologies | `phase3_scored_candidates.parquet`, `phase3_leaderboard.csv` |
 
 ### Analysis Window & Leakage Prevention
 
@@ -108,10 +108,10 @@ capstone/
               route.ts              # GET /api/phase1/summary
        phase2/
           summary/
-              route.ts              # GET /api/phase2/summary   WIP
+              route.ts              # GET /api/phase2/summary
        phase3/
           summary/
-              route.ts              # GET /api/phase3/summary   WIP
+              route.ts              # GET /api/phase3/summary
        health/
           route.ts
        metrics/
@@ -128,7 +128,7 @@ capstone/
            ClusterHistogram.client.tsx       # Patent count histogram
         ui/                           # Base UI elements
            DatasetIntro.tsx
-           SectionNav.tsx            # 'use client' — retained; not rendered in current landing page sections
+           └── SectionNav.tsx            # 'use client' — fixed right-side floating widget: up/down nav, section dots, zoom in/out (70%–150%)
         layout/
            NavBar.tsx                # 'use client' — sticky top nav, scroll-aware active section
         pages/                        # Full landing page sections (one per nav item)
@@ -139,15 +139,15 @@ capstone/
         phases/                       # Phase-specific display components (dashboard use)
             Phase1ClusteringSummary/
                index.tsx              # Server component; GrowthSeriesChart and TopClustersList removed from rendered output
-            Phase2DriversSummary/     #  WIP
+            Phase2DriversSummary/     # Complete
                Phase2DriversSummary.tsx
                LabelDistributionSummary.tsx
                ModelTypeBadge.tsx
                HypothesisResultsBlock.tsx
                DriverImportanceChart.tsx
                MethodologyCaption.tsx
-            Phase3ScoringSummary/     #  WIP
-                Phase3ScoringSummary.tsx
+            Phase3ScoringSummary/     # Complete
+                index.tsx              # Server component — orchestrates header, list, caption
                 ScoringHeader.tsx
                 RankedClusterList.tsx
                 ClusterScoreRow.tsx
@@ -159,31 +159,31 @@ capstone/
     errors.ts
     logger.ts
     metadata-service.ts
- services/                             # Phase service integrations
-    phase1Service.ts
-    phase2Service.ts
-    phase3Service.ts
+ services/                             # Phase service integrations (in lib/)
+    phase1-service.ts
+    phase2-service.ts
+    phase3-service.ts                 # Complete — JSON-first + DuckDB live-query
  types/                                # TypeScript domain types
     index.ts
  constants/                            # Application constants
     analysis.ts                       # EARLY_WINDOW_YEARS, MIN_CLUSTER_SIZE, etc.
  notebooks/                            # Python analytical pipeline
     phase1/
-       phase1_clustering.ipynb       # Colab prototype: NLP + clustering   Complete
+       Phase 1 TD-IDF.ipynb          # Colab prototype: NLP + clustering — Complete
     phase2/
-       phase2_growth_drivers.ipynb   #  WIP
+       Phase 2.ipynb                  # Complete
     phase3/
-        phase3_scoring.ipynb          #  WIP
+        Phase 3.ipynb                 # Complete
  data/                                 # Data artefacts (gitignored if large)
     raw/                              # Source patent records
     outputs/
         phase1/                       # cluster_assignments.parquet, growth_series.parquet
-        phase2/                       # early_stage_features.parquet, growth_labels.parquet, model_outputs.parquet   WIP
-        phase3/                       # likelihood_scores.parquet   WIP
+        phase2/                       # phase2_features.parquet, phase2_features_with_citations.parquet, phase2_model_coefficients.csv, phase2_model_performance.csv, phase2_hypothesis_tests.csv
+        phase3/                       # phase3_scored_candidates.parquet (200 rows), phase3_leaderboard.csv (50 rows)
  tools/                                # Export scripts
     export_phase1_summary.py          # Reads Phase 1 Parquets  phase1_summary.json
-    export_phase2_summary.py          #  WIP
-    export_phase3_summary.py          #  WIP
+    export_phase2_summary.py          # Reads Phase 2 Parquets → phase2_summary.json
+    export_phase3_summary.py          # Reads Phase 3 Parquets → phase3_summary.json
  docs/                                 # Documentation
     stories/                          # User stories (0108)
     implementation-plans/             # Implementation plans (0108)
@@ -298,51 +298,48 @@ interface Phase1Summary {
   clusters: ClusterSummary[];
 }
 
-//  Phase 2 ( Placeholder  update once phase2_growth_drivers.ipynb complete) 
+// Phase 2 (Confirmed — schemas verified from Phase 2.ipynb) 
 
 /**
- * Early-stage features extracted from the first EARLY_WINDOW_YEARS of cluster history.
- * No future information is permitted in these fields.
- *
- *  Placeholder  verify all column names against actual early_stage_features.parquet.
+ * Early-stage features per cluster from phase2_features.parquet.
+ * Columns match actual Parquet output (200 rows × 5 columns).
  * @interface EarlyStageFeatures
  */
 interface EarlyStageFeatures {
+  /** Parquet column: cluster_label */
   clusterId: number;
-  clusterName: string;
-  earlyGrowthRate: number;
-  growthVolatility: number;
-  initialTechSize: number;
-  earlyCitationIntensity: number;   // Tests H2
-  citationWeightedImpact: number;   // Tests H1
-  citationDispersion: number;
-  /** Must equal EARLY_WINDOW_YEARS constant */
-  windowYears: number;
+  /** Parquet column: early_scale — initial patent count scale */
+  earlyScale: number;
+  /** Parquet column: early_growth_slope — linear growth rate in early window */
+  earlyGrowthSlope: number;
+  /** Parquet column: early_acceleration — change in growth rate */
+  earlyAcceleration: number;
+  /** Parquet column: sustained_growth — 1 = long-term, 0 = short-lived */
+  sustainedGrowth: 0 | 1;
 }
 
 /**
- * Growth label assigned to a cluster based on its full historical trajectory.
- * Labels are derived post hoc  must NOT be used in Phase 1 or feature engineering.
- *
- *  Placeholder  verify column names against actual growth_labels.parquet.
- * @interface GrowthLabel
+ * Extended features with citation signals from phase2_features_with_citations.parquet.
+ * Adds two citation columns that test H1 and H2.
+ * @interface EarlyStageFeaturesCitations
  */
-interface GrowthLabel {
-  clusterId: number;
-  clusterName: string;
-  label: 'LONG_TERM' | 'SHORT_LIVED';
+interface EarlyStageFeaturesCitations extends EarlyStageFeatures {
+  /** Parquet column: total_cluster_citations — tests H1 */
+  totalClusterCitations: number;
+  /** Parquet column: avg_citations_per_patent — tests H2 */
+  avgCitationsPerPatent: number;
 }
 
 /**
- * Interpretable driver importance output from the Phase 2 model.
- *
- *  Placeholder  verify column names against actual model_outputs.parquet.
- * @interface DriverImportance
+ * One row from phase2_hypothesis_tests.csv.
+ * @interface HypothesisTestResult
  */
-interface DriverImportance {
+interface HypothesisTestResult {
   feature: string;
-  importance: number;
-  direction: 'positive' | 'negative';
+  coefficient: number;
+  pValue: number;
+  significance: string;
+  evidence: string;
 }
 
 /**
@@ -361,22 +358,39 @@ interface Phase2Summary {
   h2Supported: boolean;
 }
 
-//  Phase 3 ( Placeholder  update once phase3_scoring.ipynb complete) 
+// Phase 3 (Confirmed — schemas verified from Phase 3.ipynb and DuckDB inspection)
 
 /**
- * Relative growth likelihood score for an emerging technology cluster.
- * Scores are relative likelihood indicators  not absolute predictions.
+ * One row from phase3_scored_candidates.parquet or phase3_leaderboard.csv.
+ * Scores are relative likelihood indicators — not absolute predictions.
  *
- *  Placeholder  verify column names against actual likelihood_scores.parquet.
+ * Column names use the exact snake_case format from the output files.
+ * `pred_survival_prob` is the primary 0–1 display score.
+ * `emerging_score` is the sort key only (raw empire magnitude, not 0–1).
+ *
  * @interface TechScore
  */
 interface TechScore {
-  clusterId: number;
-  clusterName: string;
-  likelihoodScore: number;
-  dataYears: number;
-  /** 1 = highest likelihood in cohort */
-  rank: number;
+  /** 1-based rank in the leaderboard (1 = highest emerging_score) */
+  leaderboardRank: number;
+  /** Input feature: early-stage funding signal (years 0–2) */
+  feature_funding_y0_2: number;
+  /** Input feature: team size at early stage */
+  feature_team_size: number;
+  /** Input feature: early-stage patent count */
+  feature_patent_count: number;
+  /** Input feature: market growth rate signal */
+  feature_market_growth: number;
+  /** Survival model predicted probability (PRIMARY 0–1 display score) */
+  pred_survival_prob: number;
+  /** Empire model predicted total impact (raw scale, not 0–1) */
+  pred_empire_value: number;
+  /** Diamond model predicted future quality */
+  pred_diamond_rating: number;
+  /** Composite score used for sort order (raw empire magnitude) */
+  emerging_score: number;
+  /** Confidence tier: "High Confidence" | "Low Confidence: Small Team" */
+  confidence_flag: string;
 }
 
 /**
@@ -384,9 +398,14 @@ interface TechScore {
  * @interface Phase3Summary
  */
 interface Phase3Summary {
+  /** Number of early years used for feature extraction (3 = years 0–2) */
   windowYears: number;
-  totalClusters: number;
-  topClusters: TechScore[];
+  /** Total number of scored candidates (200) */
+  totalScored: number;
+  /** Confidence tier counts across the leaderboard, e.g. {"High Confidence": 50} */
+  confidenceCounts: Record<string, number>;
+  /** Top-50 candidates ordered by emerging_score descending */
+  leaderboard: TechScore[];
 }
 ```
 
@@ -400,8 +419,8 @@ All routes return **pre-computed summarised outputs only**. No raw computation o
 |--------|----------|-------------|--------|
 | `GET` | `/api/data/metadata` | Dataset introduction  source, coverage, fields used |  Active |
 | `GET` | `/api/phase1/summary` | Phase 1 cluster summaries and growth series |  Active |
-| `GET` | `/api/phase2/summary` | Phase 2 early-stage features and driver outputs |  WIP |
-| `GET` | `/api/phase3/summary` | Phase 3 relative growth likelihood scores |  WIP |
+| `GET` | `/api/phase2/summary` | Phase 2 early-stage features and driver outputs | ✅ Active |
+| `GET` | `/api/phase3/summary` | Phase 3 relative growth likelihood scores | ✅ Active |
 | `GET` | `/api/health` | Service health check |  Active |
 | `GET` | `/api/metrics` | Summary pipeline metrics |  Active |
 
@@ -423,15 +442,13 @@ All routes return **pre-computed summarised outputs only**. No raw computation o
 App (layout.tsx)                         # imports globals.css
 └── page.tsx                             # single-page catalog layout
     ├── NavBar                           # 'use client' — fixed top nav
+    ├── SectionNav                       # 'use client' — fixed right-side widget (up/down + zoom)
     └── <main>
-        ├── IntroSection  #introduction  # 'use client' — hero + hypotheses + objective
+        ├── IntroSection  #introduction  # 'use client' — hero + problem → objective → dataset → hypotheses → timeline
         ├── Phase1Section  #phase1      # Server — technology identification
         ├── Phase2Section  #phase2      # Server — drivers of sustained growth
         ├── Phase3Section  #phase3      # Server — emerging technology assessment
         └── <footer>                    # static baseline credits
-
-Note: SectionNav component ('use client') is retained in `app/components/ui/SectionNav.tsx`
-but is not rendered in any landing page section in the current implementation.
 ```
 
 ### Landing Page Sections
@@ -440,15 +457,15 @@ but is not rendered in any landing page section in the current implementation.
 |---------|--------|-------------------|---------------------|
 | `IntroSection` | `#introduction` | `#000000` | — |
 | `Phase1Section` | `#phase1` | `#000000` | `#30d158` (Complete) |
-| `Phase2Section` | `#phase2` | `#000000` | `#ffd60a` (In Progress) |
-| `Phase3Section` | `#phase3` | `#000000` | `#6e6e73` (Not Started) |
+| `Phase2Section` | `#phase2` | `#000000` | `#30d158` (Complete) |
+| `Phase3Section` | `#phase3` | `#000000` | `#30d158` (Complete) |
 
 ### Server vs Client Components
 
 | Component | Type | Reason |
 |-----------|------|--------|
 | `NavBar` | **Client** (`'use client'`) | `useState` + `useEffect` for scroll-tracking active section |
-| `SectionNav` | **Client** (`'use client'`) | `onClick` calling `document.getElementById` |
+| `SectionNav` | **Client** (`'use client'`) | `IntersectionObserver` + `onClick` (up/down nav, zoom controls) — fixed right-side widget |
 | `IntroSection` | **Client** (`'use client'`) | CTA `onClick` + `useEffect` entrance animation on mount |
 | `Phase1Section` | Server | Static display only — no browser APIs |
 | `Phase2Section` | Server | Static display only — no browser APIs |
@@ -503,7 +520,7 @@ The prototype follows the **Apple AirPods Max-inspired** analytical aesthetic de
 - Maximum content width: `1200px` / `maxWidth: '1200px'` inline
 - Generous whitespace — negative space is a primary design element
 - **Sticky `NavBar`:** transparent at top of page; frosted-glass blur (`backdrop-filter: saturate(180%) blur(20px)`) when scrolled >20px; active section underlined in `#2997ff`
-- **`SectionNav`:** up/down pill button component retained in `app/components/ui/SectionNav.tsx` but **not rendered** in the current landing page sections
+- **`SectionNav`:** fixed right-side floating widget rendered in `app/page.tsx` — up/down section navigation, 9-dot section indicator, zoom in/out (70%–150%)
 - **Hero section:** full-viewport (`min-height: 100vh`), atmospheric radial glow, `clamp(3rem, 9vw, 6.5rem)` display headline, research question subhead, two pill CTAs
 - **Per-section viewport sizing:** every phase sub-section (feature cards, methodology steps, chart results, etc.) uses `minHeight: calc(100vh - 52px)` and `padding: 48px 24px` so each sub-section fills exactly one viewport minus the nav. Standardised via CSS variables in `globals.css`:
   ```css
@@ -552,7 +569,7 @@ Defined in `constants/analysis.ts`:
 
 ## 10. Phase 1 Parquet Output Schemas (Confirmed)
 
-Schemas verified from actual Parquet files produced by `notebooks/phase1/phase1_clustering.ipynb`.
+Schemas verified from actual Parquet files produced by `notebooks/phase1/Phase 1 TD-IDF.ipynb`.
 
 ### `cluster_assignments.parquet`
 
@@ -578,24 +595,82 @@ Shape: ~10,000 rows  3 columns (200 clusters  ~50 years, 19762025)
 
 ---
 
-## 11. Phase 2 & Phase 3 Parquet Output Schemas ( Placeholder)
+## 11. Phase 2 & Phase 3 Parquet Output Schemas (Confirmed)
 
-> These schemas are based on design intent from the user stories and transcript.  
-> **Update this section  and `types/index.ts`, `data/outputs/phase2/README.md`, `data/outputs/phase3/README.md`  once the respective notebooks are complete and actual Parquet files have been inspected.**
+Schemas verified from actual files produced by `notebooks/phase2/Phase 2.ipynb` and `notebooks/phase3/Phase 3.ipynb`.
 
-### Phase 2 Expected Outputs
+### Phase 2 Outputs
 
-| File | Columns (placeholder) |
-|------|-----------------------|
-| `early_stage_features.parquet` | `clusterId`, `clusterName`, `earlyGrowthRate`, `growthVolatility`, `initialTechSize`, `earlyCitationIntensity`, `citationWeightedImpact`, `citationDispersion`, `windowYears` |
-| `growth_labels.parquet` | `clusterId`, `clusterName`, `label` (`LONG_TERM` / `SHORT_LIVED`) |
-| `model_outputs.parquet` | `feature`, `importance`, `direction` |
+#### `phase2_features.parquet` (200 rows × 5 columns)
 
-### Phase 3 Expected Outputs
+| Column | dtype | Description |
+|--------|-------|-------------|
+| `cluster_label` | `int64` | Cluster identifier (0-based index) |
+| `early_scale` | `float64` | Early-stage patent count scale (initial size proxy) |
+| `early_growth_slope` | `float64` | Linear growth rate in early window |
+| `early_acceleration` | `float64` | Change in growth rate (acceleration) |
+| `sustained_growth` | `int64` | Growth label: 1 = sustained long-term, 0 = short-lived |
 
-| File | Columns (placeholder) |
-|------|-----------------------|
-| `likelihood_scores.parquet` | `clusterId`, `clusterName`, `likelihoodScore`, `dataYears`, `rank` |
+#### `phase2_features_with_citations.parquet` (200 rows × 7 columns)
+
+Extends `phase2_features.parquet` with citation features:
+
+| Column | dtype | Description |
+|--------|-------|-------------|
+| `total_cluster_citations` | `float64` | Total forward citations across cluster (tests H1) |
+| `avg_citations_per_patent` | `float64` | Citation intensity per patent (tests H2) |
+
+#### `phase2_model_coefficients.csv` (4 rows)
+
+| Column | dtype | Description |
+|--------|-------|-------------|
+| `column0` | `str` | Feature name |
+| `Survival (Sustained Growth)` | `float64` | Coefficient from survival model |
+| `Empire (Total Impact)` | `float64` | Coefficient from empire model |
+| `Diamond (Future Quality)` | `float64` | Coefficient from diamond model |
+
+#### `phase2_model_performance.csv` (6 rows)
+
+| Column | dtype | Description |
+|--------|-------|-------------|
+| `Model` | `str` | Model name |
+| `Metric` | `str` | Evaluation metric |
+| `Value` | `float64` | Metric value |
+| `Description` | `str` | Metric description |
+
+#### `phase2_hypothesis_tests.csv` (5 rows)
+
+| Column | dtype | Description |
+|--------|-------|-------------|
+| `Feature` | `str` | Feature name tested |
+| `Coefficient` | `float64` | Model coefficient |
+| `P-Value` | `float64` | Statistical significance |
+| `Significance` | `str` | Significance label (`***`, `**`, `*`, `ns`) |
+| `Evidence` | `str` | H1/H2 support narrative |
+
+---
+
+### Phase 3 Outputs
+
+#### `phase3_scored_candidates.parquet` (200 rows × 9 columns)
+
+| Column | dtype | Description |
+|--------|-------|-------------|
+| `feature_funding_y0_2` | `float64` | Early-stage funding signal (years 0–2) |
+| `feature_team_size` | `int64` | Team size at early stage |
+| `feature_patent_count` | `int64` | Early-stage patent count |
+| `feature_market_growth` | `float64` | Market growth rate signal |
+| `pred_survival_prob` | `float64` | Survival model predicted probability |
+| `pred_empire_value` | `float64` | Empire model predicted total impact |
+| `pred_diamond_rating` | `float64` | Diamond model predicted future quality |
+| `emerging_score` | `float64` | Composite emerging technology likelihood score |
+| `confidence_flag` | `str` | Confidence tier (`high`, `medium`, `low`) |
+
+#### `phase3_leaderboard.csv` (50 rows)
+
+Top-50 ranked candidates from `phase3_scored_candidates.parquet`. Same columns plus `column0` (integer rank index).
+
+> **Note:** Three fitted model artefacts are stored in `data/outputs/phase3/`: `model_survival.joblib`, `model_empire.joblib`, `model_diamond.joblib`. These are loaded for Phase 3 scoring inference.
 
 ---
 
@@ -616,9 +691,9 @@ Shape: ~10,000 rows  3 columns (200 clusters  ~50 years, 19762025)
 - [x] Client Components properly declared with `'use client'` (NavBar, SectionNav, IntroSection)
 - [x] No event handlers passed to Server Component props
 - [x] Apple AirPods Max color palette applied consistently (`#000000`, `#f5f5f7`, `#2997ff`, `#1d1d1f`, `#2c2c2e`, `#3a3a3c`)
-- [ ] Phase 2 schemas: update `types/index.ts`, `data/outputs/phase2/README.md`, and this file once `phase2_growth_drivers.ipynb` is complete
-- [ ] Phase 3 schemas: update `types/index.ts`, `data/outputs/phase3/README.md`, and this file once `phase3_scoring.ipynb` is complete
-- [ ] H1 and H2 hypothesis outcomes documented once Phase 2 model results are available
+- [x] Phase 2 schemas: confirmed from `Phase 2.ipynb`; documented in Section 11 with actual column names and dtypes
+- [x] Phase 3 schemas: confirmed from `Phase 3.ipynb`; documented in Section 11 with actual column names and dtypes
+- [x] H1 and H2 hypothesis outcomes documented — see `phase2_hypothesis_tests.csv` (5 features, p-values, significance) and Section 11
 - [x] Prominent hero figure added to `IntroSection` hero viewport
 - [x] Responsive typography and layout verified at 375px, 768px, 1200px
 - [x] Per-section viewport sizing standardised: `minHeight: calc(100vh - 52px)`, `padding: 48px 24px` across all phase sub-sections

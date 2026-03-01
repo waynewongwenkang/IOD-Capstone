@@ -12,10 +12,11 @@
  *
  * @module lib/phase1-service
  *
- * @inputs  data/outputs/phase1/phase1.duckdb              (mode 1 – preferred)
- *          data/outputs/phase1/growth_series.parquet       (mode 1 – parquet fallback)
- *          data/outputs/phase1/cluster_assignments.parquet (mode 1 – parquet fallback)
- *          data/outputs/phase1/phase1_summary.json         (mode 2 – json fallback)
+ * @inputs  data/outputs/phase1/phase1.duckdb                      (mode 1 – preferred)
+ *          data/outputs/phase1/growth_series.parquet               (mode 1 – parquet fallback)
+ *          data/outputs/phase1/cluster_assignments.parquet         (mode 1 – parquet fallback)
+ *          data/outputs/phase1/top_terms_by_cluster_tfidf.parquet  (mode 1 – top terms)
+ *          data/outputs/phase1/phase1_summary.json                 (mode 2 – json fallback)
  * @outputs ApiResponse<Phase1Summary>
  *
  * @assumptions
@@ -38,6 +39,41 @@ const SUMMARY_PATH = path.join(PHASE1_DIR, 'phase1_summary.json');
 const PHASE1_DB_PATH = path.join(PHASE1_DIR, 'phase1.duckdb');
 const GROWTH_PARQUET = path.join(PHASE1_DIR, 'growth_series.parquet');
 const ASSIGNMENTS_PARQUET = path.join(PHASE1_DIR, 'cluster_assignments.parquet');
+const TOP_TERMS_PARQUET = path.join(PHASE1_DIR, 'top_terms_by_cluster_tfidf.parquet');
+
+/**
+ * Parses a top_terms value from the Parquet file into a clean list of term strings.
+ *
+ * The column stores Python list literals such as
+ * ``['signal (1895.21)', 'amplifier (1800.76)', ...]``.
+ * This helper strips the trailing `` (score)`` suffix from each entry.
+ *
+ * Leakage prevention: terms are descriptive cluster vocabulary only — no
+ * outcome labels, growth classifications, or Phase 2 features.
+ *
+ * @param raw - Raw string value from the top_terms column
+ * @returns Array of clean term strings (empty array on parse failure)
+ */
+export function parseTopTerms(raw: string): string[] {
+  if (!raw) return [];
+  try {
+    // The column stores Python list literals: ['signal (1895.21)', ...]
+    // Strip outer brackets and split by ','
+    const inner = raw.trim().replace(/^\[|\]$/g, '');
+    // Split on ', ' patterns but handle terms with commas in them safely via regex
+    const items = inner.match(/'[^']*'|"[^"]*"/g) ?? [];
+    return items
+      .map((s) =>
+        s
+          .replace(/^['"]/,'').replace(/['"]$/,'')
+          .replace(/\s*\(\d+\.?\d*\)\s*$/, '')
+          .trim()
+      )
+      .filter(Boolean);
+  } catch {
+    return [];
+  }
+}
 
 async function fileExists(p: string): Promise<boolean> {
   try {
@@ -80,8 +116,10 @@ async function queryPhase1DuckDB(): Promise<Phase1Summary> {
 
   const posixGrowth = GROWTH_PARQUET.replace(/\\/g, '/');
   const posixAssign = ASSIGNMENTS_PARQUET.replace(/\\/g, '/');
+  const posixTopTerms = TOP_TERMS_PARQUET.replace(/\\/g, '/');
   const growthSrc = useDbFile ? 'growth_series' : `read_parquet('${posixGrowth}')`;
   const assignmentsSrc = useDbFile ? 'cluster_assignments' : `read_parquet('${posixAssign}')`;
+  const topTermsSrc = useDbFile ? 'top_terms_by_cluster_tfidf' : `read_parquet('${posixTopTerms}')`;
 
   // 1) Top-level totals
   const totalsSql = `
@@ -130,6 +168,24 @@ async function queryPhase1DuckDB(): Promise<Phase1Summary> {
     }
   );
 
+  // 4) Top terms per cluster — 'top_terms' column is a Python list literal stored as VARCHAR
+  const topTermsSql = `SELECT cluster_id, top_terms FROM ${topTermsSrc}`;
+  const topTermsRows: Array<{ cluster_id: number; top_terms: string }> = await new Promise<
+    Array<{ cluster_id: number; top_terms: string }>
+  >(
+    (resolve, reject) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      conn.all(topTermsSql, (err: Error | null, rows?: any[]) =>
+        err ? reject(err) : resolve(rows || [])
+      );
+    }
+  ).catch(() => [] as Array<{ cluster_id: number; top_terms: string }>);
+
+  const topTermsMap = new Map<number, string[]>();
+  for (const row of topTermsRows) {
+    topTermsMap.set(Number(row.cluster_id), parseTopTerms(String(row.top_terms ?? '')));
+  }
+
   // Graceful cleanup
   try { conn.close(); } catch { /* ignore */ }
   try { db.close(); }  catch { /* ignore */ }
@@ -146,6 +202,7 @@ async function queryPhase1DuckDB(): Promise<Phase1Summary> {
         startYear: Number(row.year),
         endYear: Number(row.year),
         growthSeries: [],
+        topTerms: [],
       });
     }
     const entry = clustersMap.get(cid)!;
@@ -165,6 +222,7 @@ async function queryPhase1DuckDB(): Promise<Phase1Summary> {
       startYear: c.startYear,
       endYear: c.endYear,
       growthSeries: c.growthSeries,
+      topTerms: topTermsMap.get(c.clusterId) ?? [],
     }))
     .sort((a, b) => b.totalPatents - a.totalPatents);
 

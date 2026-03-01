@@ -104,6 +104,7 @@ async function queryPhase1Live(): Promise<Phase1Summary> {
         startYear: Number(row.year),
         endYear: Number(row.year),
         growthSeries: [],
+        topTerms: [],
       });
     }
     const entry = clustersMap.get(cid)!;
@@ -128,6 +129,7 @@ async function queryPhase1Live(): Promise<Phase1Summary> {
       startYear: c.startYear,
       endYear: c.endYear,
       growthSeries: c.growthSeries,
+      topTerms: c.topTerms ?? [],
     }))
     .sort((a, b) => b.totalPatents - a.totalPatents);
 

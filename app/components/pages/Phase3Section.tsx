@@ -4,15 +4,17 @@
  * Covers relative likelihood scoring and ranking of recent clusters.
  *
  * @module pages
- * @inputs None — static content
+ * @inputs None — fetches Phase3Summary from phase3-service
  * @outputs JSX Phase 3 section with id="phase3"
  *
  * @assumptions
- * - Phase 3 not yet started; displays methodology intent only
  * - Only early-stage data is used for scoring — no future information
+ * - Renders live leaderboard when phase3_summary.json or DuckDB is available
  */
 
 import React from 'react';
+import { getPhase3Summary } from '@/lib/phase3-service';
+import Phase3ScoringSummary from '@/app/components/phases/Phase3ScoringSummary';
 // navigation removed — no SectionNav
 
 const SCORING_STEPS = [
@@ -45,12 +47,14 @@ const SCORING_STEPS = [
 /**
  * Phase3Section
  *
- * Displays Phase 3 methodology, scoring process, and output intent.
- * Apple dark-card aesthetic with neutral yellow status (not started).
+ * Displays Phase 3 methodology, scoring process, output intent,
+ * and live scoring results when data is available.
+ * Apple dark-card aesthetic.
  *
- * @returns {JSX.Element}
+ * @returns {Promise<JSX.Element>}
  */
-export default function Phase3Section() {
+export default async function Phase3Section() {
+  const phase3Result = await getPhase3Summary();
   return (
     <section id="phase3" style={{ background: '#000000' }}>
       {/* ── HERO PANEL ── */}
@@ -82,8 +86,8 @@ export default function Phase3Section() {
           <span
             style={{
               display: 'inline-block',
-              background: 'rgba(58,58,60,0.8)',
-              color: '#a1a1a6',
+              background: phase3Result.success ? 'rgba(48,209,88,0.15)' : 'rgba(58,58,60,0.8)',
+              color: phase3Result.success ? '#30d158' : '#a1a1a6',
               borderRadius: '980px',
               padding: '5px 16px',
               fontSize: '12px',
@@ -93,7 +97,7 @@ export default function Phase3Section() {
               marginBottom: '24px',
             }}
           >
-            Phase 3 · Not Started
+            {phase3Result.success ? 'Phase 3 · Complete' : 'Phase 3 · Not Started'}
           </span>
 
           <h2
@@ -289,6 +293,23 @@ export default function Phase3Section() {
           </div>
         </div>
       </div>
+
+      {/* ── SCORING RESULTS ── */}
+      {phase3Result.success && phase3Result.data && (
+        <div
+          style={{
+            background: '#000000',
+            padding: '48px 24px',
+            minHeight: 'calc(100vh - 52px)',
+            display: 'flex',
+            alignItems: 'center',
+          }}
+        >
+          <div style={{ maxWidth: '1200px', margin: '0 auto', width: '100%' }}>
+            <Phase3ScoringSummary summary={phase3Result.data} />
+          </div>
+        </div>
+      )}
 
       {/* SectionNav removed */}
     </section>

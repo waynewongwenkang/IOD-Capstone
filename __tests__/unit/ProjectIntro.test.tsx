@@ -128,12 +128,16 @@ describe('ProjectTimeline', () => {
 
   it('marks Phase 1 as Complete', () => {
     render(<ProjectTimeline />);
-    expect(screen.getByText('Complete')).toBeInTheDocument();
+    // Phase 1 and Phase 2 are both complete — use getAllByText
+    const completeLabels = screen.getAllByText('Complete');
+    expect(completeLabels.length).toBeGreaterThanOrEqual(1);
   });
 
-  it('marks Phase 2 as In Progress', () => {
+  it('marks Phase 2 as Complete', () => {
     render(<ProjectTimeline />);
-    expect(screen.getByText('In Progress')).toBeInTheDocument();
+    // Phase 2 analysis is complete
+    const completeLabels = screen.getAllByText('Complete');
+    expect(completeLabels.length).toBeGreaterThanOrEqual(2);
   });
 
   it('marks Phase 3 as Not Started', () => {

@@ -4,7 +4,7 @@
 Contains the Colab prototype notebook for Phase 1 of the capstone analytical pipeline.
 
 ## Contents
-- `phase1_clustering.ipynb` — NLP preprocessing, vectorisation, and unsupervised clustering of patent titles and abstracts from the PatentView dataset.
+- `Phase 1 TD-IDF.ipynb` — NLP preprocessing, vectorisation, and unsupervised clustering of patent titles and abstracts from the PatentView dataset. Includes a schema validation cell (cells 47–49) that asserts required columns, non-empty rows, and integer dtype on `year`/`clusterId` for both handover Parquet files.
 
 ## Inputs
 - Raw patent records from PatentView/USPTO (title, year)

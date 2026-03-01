@@ -161,8 +161,11 @@ async function queryFeaturesParquet(): Promise<Phase2ClusterFeature[]> {
     early_acceleration: Number(r.early_acceleration),
     early_volatility: Number(r.early_volatility),
     early_quality_z: Number(r.early_quality_z),
+    early_quality_percentile: Number(r.early_quality_percentile ?? 0),
     sustained_growth: Number(r.sustained_growth) as 0 | 1,
+    avg_citations_per_patent: Number(r.avg_citations_per_patent ?? 0),
     total_cluster_citations: Number(r.total_cluster_citations),
+    Y_total_impact: Number(r.Y_total_impact ?? 0),
     Y_avg_quality: Number(r.Y_avg_quality),
   }));
 }
@@ -240,10 +243,23 @@ async function buildLiveSummary(): Promise<Phase2Summary> {
   const sustainedCount = features.filter((f) => f.sustained_growth === 1).length;
   const notSustainedCount = features.filter((f) => f.sustained_growth === 0).length;
 
+  // Derive hypothesis support from evidence column
+  // H1 — Citation Influence: early_scale feature
+  // H2 — Early Signal: early_growth_slope feature
+  const h1Supported = hypothesisTests.some(
+    (t) => t.feature === 'early_scale' && t.evidence.toLowerCase().startsWith('reject'),
+  );
+  const h2Supported = hypothesisTests.some(
+    (t) => t.feature === 'early_growth_slope' && t.evidence.toLowerCase().startsWith('reject'),
+  );
+
   return {
+    windowYears: 3, // features are computed using Years 0–2 (3 years)
     totalClusters: features.length,
     sustainedCount,
     notSustainedCount,
+    h1Supported,
+    h2Supported,
     features,
     modelCoefficients,
     modelPerformance,

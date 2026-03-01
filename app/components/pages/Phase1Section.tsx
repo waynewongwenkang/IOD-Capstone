@@ -15,6 +15,7 @@
  */
 
 import React from 'react';
+import Image from 'next/image';
 // dynamic import removed; charts are loaded within child components
 
 import { getPhase1Summary } from '@/lib/phase1-service';
@@ -33,10 +34,27 @@ const STEPS = [
   },
   {
     num: '02',
-    title: 'Feature Extraction (Vectorization)',
-    goal: 'Convert text data into numerical vectors.',
+    title: 'Feature Extraction (TF-IDF → SVD)',
+    goal: 'Convert patent text into compact numerical vectors that capture semantic similarity.',
     process:
-      'Using TF-IDF with standard English stopwords augmented by a project-specific custom stopword list, the text is converted into a sparse term-document matrix limited to the top 100,000 features. Truncated SVD is then applied to that sparse matrix to produce 200 dense components (reduced-dimensional embeddings) that capture the major semantic variance.',
+      'Step 1 — TF-IDF Vectorisation: Each patent’s combined text (title + abstract + CPC codes) is ' +
+      'converted to a sparse 100,000-feature term-document matrix. ' +
+      'TF-IDF is chosen over transformer-based models (e.g. BERT/MPNet) for three reasons: ' +
+      '(1) Scale — at 9.3 M patents, transformer embeddings require GPU memory and days of ' +
+      'compute; TF-IDF runs on CPU in under an hour. ' +
+      '(2) Interpretability — TF-IDF weights map directly to vocabulary terms, which means the ' +
+      'top-term descriptors produced in the next step are fully traceable to the source text. ' +
+      '(3) Sufficient signal — patent language is highly domain-specific and consistent, so ' +
+      'bag-of-words representations already capture strong discriminative separability between ' +
+      'technology areas. ' +
+      'A custom patent stopword list supplements standard English stopwords because patent ' +
+      'documents contain structural legal phrases such as “comprising”, “plurality of”, and ' +
+      '“means for” that appear in nearly every patent and therefore carry no discriminative ' +
+      'technical meaning — a corpus vocabulary diagnostic identified these by IDF score and ' +
+      'document-frequency ratio (df > 40\u202f%). ' +
+      'Step 2 — Truncated SVD: The 100k-wide sparse matrix is then compressed to 200 dense ' +
+      'components via Truncated SVD, reducing noise and enabling efficient K-Means distance ' +
+      'computation at scale.',
   },
   {
     num: '03',
@@ -299,6 +317,58 @@ export default async function Phase1Section() {
               </div>
             ))}
           </div>
+
+          {/* ── Pipeline Configuration Strip ── */}
+          <div style={{ marginTop: '40px' }}>
+            <p
+              style={{
+                fontSize: '11px',
+                letterSpacing: '0.3em',
+                textTransform: 'uppercase',
+                color: '#6e6e73',
+                marginBottom: '14px',
+                textAlign: 'center',
+              }}
+            >
+              Pipeline Configuration
+            </p>
+            <div
+              style={{
+                display: 'flex',
+                flexWrap: 'wrap',
+                justifyContent: 'center',
+                gap: '10px',
+              }}
+            >
+              {(
+                [
+                  { label: 'Vectoriser', value: 'TF-IDF · 100k features' },
+                  { label: 'Reduction', value: 'Truncated SVD · 200 dims' },
+                  { label: 'Clustering', value: 'MiniBatchKMeans · K=200' },
+                  { label: 'Custom stopwords', value: 'Patent corpus vocab diagnostic' },
+                  { label: 'Labeling', value: 'Gemini 2.5 Flash' },
+                  { label: 'Random seed', value: '42' },
+                ] as const
+              ).map(({ label, value }) => (
+                <span
+                  key={label}
+                  style={{
+                    background: 'rgba(41,151,255,0.07)',
+                    border: '1px solid rgba(41,151,255,0.18)',
+                    borderRadius: '10px',
+                    padding: '7px 14px',
+                    fontSize: '0.8125rem',
+                    color: '#a1a1a6',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  <span style={{ color: '#f5f5f7', fontWeight: 600 }}>{label}</span>
+                  <span style={{ margin: '0 6px', color: '#3a3a3c' }}>·</span>
+                  {value}
+                </span>
+              ))}
+            </div>
+          </div>
         </div>
       </div>
 
@@ -311,6 +381,71 @@ export default async function Phase1Section() {
         <div style={{ background: '#000000', padding: '48px 24px', minHeight: 'calc(100vh - 52px)' }}>
           <div style={{ maxWidth: '1200px', margin: '0 auto', width: '100%' }}>
             <Phase1ClusteringSummary summary={result.data} showLegend={false} />
+          </div>
+        </div>
+      )}
+
+      {/* ── TEMPORAL CLUSTER EVOLUTION CHART ── */}
+      {result.success && (
+        <div
+          style={{
+            background: '#1d1d1f',
+            padding: '48px 24px',
+            minHeight: 'calc(100vh - 52px)',
+            display: 'flex',
+            alignItems: 'center',
+          }}
+        >
+          <div style={{ maxWidth: '1200px', margin: '0 auto', width: '100%' }}>
+            <p
+              style={{
+                fontSize: '11px',
+                letterSpacing: '0.3em',
+                textTransform: 'uppercase',
+                color: '#a1a1a6',
+                marginBottom: '12px',
+              }}
+            >
+              Phase 1 · Growth Visualisation
+            </p>
+            <h3
+              style={{
+                fontSize: 'clamp(1.6rem, 3.5vw, 2.2rem)',
+                fontWeight: 600,
+                color: '#f5f5f7',
+                letterSpacing: '-0.02em',
+                marginBottom: '8px',
+              }}
+            >
+              Technology Cluster Share Over Time
+            </h3>
+            <p
+              style={{
+                fontSize: '1rem',
+                color: '#6e6e73',
+                lineHeight: 1.65,
+                marginBottom: '32px',
+                maxWidth: '640px',
+              }}
+            >
+              Yearly patent share of the top 10 technology clusters across the full 50-year
+              dataset (1976–2025). Each band represents one cluster’s proportional contribution
+              to annual filings, revealing which technology areas accelerated, plateaued, or
+              declined over time.
+            </p>
+            <Image
+              src="/phase1/yearly_cluster_share_stacked_area_v1.png"
+              alt="Stacked area chart showing yearly patent share of the top 10 technology clusters from 1976 to 2025"
+              width={1100}
+              height={550}
+              priority={false}
+              style={{
+                width: '100%',
+                height: 'auto',
+                borderRadius: '14px',
+                border: '1px solid #3a3a3c',
+              }}
+            />
           </div>
         </div>
       )}

@@ -9,6 +9,7 @@
 
 import React from 'react';
 import NavBar from '@/app/components/layout/NavBar';
+import SectionNav from '@/app/components/ui/SectionNav';
 import IntroSection from '@/app/components/pages/IntroSection';
 import Phase1Section from '@/app/components/pages/Phase1Section';
 import Phase2Section from '@/app/components/pages/Phase2Section';
@@ -18,6 +19,7 @@ export default function Home() {
   return (
     <>
       <NavBar />
+      <SectionNav />
       <main>
         <IntroSection />
         <Phase1Section />

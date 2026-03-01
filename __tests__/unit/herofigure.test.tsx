@@ -3,14 +3,17 @@ import { render } from '@testing-library/react';
 import HeroFigure from '../../app/components/ui/HeroFigure';
 
 describe('HeroFigure', () => {
-  it('renders a decorative svg with aria-hidden and accepts className', () => {
-    render(<HeroFigure className="test-hero" />);
-    const svg = document.querySelector('svg');
-    expect(svg).toBeTruthy();
-    // aria-hidden attribute should be present
-    const svgEl = document.querySelector('svg');
-    expect(svgEl).toHaveAttribute('aria-hidden');
-    // className applied
-    expect(svgEl).toHaveClass('test-hero');
+  it('renders a decorative video placeholder with aria-hidden and accepts className', () => {
+    const { container } = render(<HeroFigure className="test-hero" />);
+    // Outermost element is the wrapper div
+    const wrapper = container.firstChild as HTMLElement;
+    expect(wrapper).toBeTruthy();
+    // aria-hidden must be present on the wrapper
+    expect(wrapper).toHaveAttribute('aria-hidden');
+    // className is applied to the wrapper
+    expect(wrapper).toHaveClass('test-hero');
+    // A <video> element should exist inside
+    const video = container.querySelector('video');
+    expect(video).toBeTruthy();
   });
 });

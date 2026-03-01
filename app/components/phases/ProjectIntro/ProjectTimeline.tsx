@@ -24,8 +24,8 @@ const MILESTONES: Milestone[] = [
   },
   {
     phase: 'Phase 2',
-    deliverable: `Early-stage features extracted (first ${EARLY_WINDOW_YEARS} years per cluster). Growth labels assigned retrospectively. Interpretable model trained to test H1 and H2.`,
-    status: 'in-progress',
+    deliverable: `Early-stage features extracted (first 3 years per cluster). Growth labels assigned retrospectively. Interpretable model trained to test H1 and H2. Survival: 78.3% accuracy, ROC-AUC 0.845.`,
+    status: 'complete',
   },
   {
     phase: 'Phase 3',

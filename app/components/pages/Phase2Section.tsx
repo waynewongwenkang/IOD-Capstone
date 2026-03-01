@@ -1,21 +1,27 @@
 /**
  * @file Phase2Section.tsx
  * @description Phase 2 landing section — Drivers of Sustained Growth.
- * Covers growth labelling, early-stage feature extraction, and interpretable modelling.
+ * Covers growth labelling, early-stage feature extraction, three-model architecture,
+ * and the Technology Trilemma conclusion.
  *
  * @module pages
- * @inputs None — static content
+ * @inputs
+ * - lib/phase2-service.getPhase2Summary() — live Phase 2 summary
+ *   (phase2_features_complete.parquet, model CSVs, hypothesis tests)
  * @outputs JSX Phase 2 section with id="phase2"
  *
  * @assumptions
- * - Phase 2 is in progress
- * - Features use only the first EARLY_WINDOW_YEARS of each cluster&apos;s history
+ * - Phase 2 is complete
+ * - Early observation window = relative years 0–2 (3 years) per cluster
+ *   (distinct from EARLY_WINDOW_YEARS = 5, which is used in Phase 3 scoring)
+ * - Labels derived from late-window mean (years 3–10) vs early mean — no fixed thresholds
  * - No future information is permitted (leakage prevention)
  */
 
 import React from 'react';
-// navigation removed — no SectionNav
+
 import HypothesesBlock from '@/app/components/phases/ProjectIntro/HypothesesBlock';
+import { getPhase2Summary } from '@/lib/phase2-service';
 
 const FEATURES = [
   {
@@ -59,12 +65,26 @@ const FEATURES = [
 /**
  * Phase2Section
  *
- * Displays Phase 2 methodology: labelling logic, feature definitions,
- * and modelling principles. Apple dark-card aesthetic.
+ * Async Server Component. Loads Phase 2 summary via getPhase2Summary().
+ * Displays methodology, three-model architecture, live label distribution,
+ * and the Grand Conclusion (Technology Trilemma).
  *
- * @returns {JSX.Element}
+ * Falls back gracefully when phase2_summary.json is not yet available.
+ *
+ * @returns {Promise<JSX.Element>}
  */
-export default function Phase2Section() {
+export default async function Phase2Section() {
+  const phase2Result = await getPhase2Summary();
+  const summary = phase2Result.success ? phase2Result.data : null;
+
+  const totalClusters = summary?.totalClusters ?? null;
+  const sustainedCount = summary?.sustainedCount ?? null;
+  const notSustainedCount = summary?.notSustainedCount ?? null;
+  const survivalRate =
+    totalClusters && sustainedCount
+      ? ((sustainedCount / totalClusters) * 100).toFixed(1) + '%'
+      : null;
+
   return (
     <section id="phase2" style={{ background: '#000000' }}>
       {/* ── HERO PANEL ── */}
@@ -107,7 +127,7 @@ export default function Phase2Section() {
               marginBottom: '24px',
             }}
           >
-            Phase 2 · In Progress
+            Phase 2 · Complete
           </span>
 
           <h2
@@ -161,6 +181,40 @@ export default function Phase2Section() {
               <path d="M7 4v3.5M7 10h.01" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
             </svg>
             No future data — early window enforced. Zero leakage.
+          </div>
+
+          {/* 8-Year Horizon Validation note */}
+          <div
+            style={{
+              marginTop: '24px',
+              display: 'inline-flex',
+              flexDirection: 'column',
+              gap: '6px',
+              background: 'rgba(255,214,10,0.08)',
+              border: '1px solid rgba(255,214,10,0.2)',
+              borderRadius: '10px',
+              padding: '14px 20px',
+              maxWidth: '560px',
+              textAlign: 'left',
+            }}
+          >
+            <span
+              style={{
+                fontSize: '11px',
+                letterSpacing: '0.1em',
+                textTransform: 'uppercase',
+                color: '#ffd60a',
+                fontWeight: 700,
+              }}
+            >
+              8-Year Horizon Validity
+            </span>
+            <span style={{ fontSize: '13px', color: '#a1a1a6', lineHeight: 1.6 }}>
+              Correlation between 8-year proxy and 15-year actual outcome:{' '}
+              <strong style={{ color: '#f5f5f7' }}>r = 0.998</strong>. Validated across
+              1976, 1986, and 1996 cohort snapshots. Accepting the 8-year horizon preserves
+              post-2000 clusters (mobile, AI era) that would be lost under a 15-year requirement.
+            </span>
           </div>
         </div>
 
@@ -330,6 +384,396 @@ export default function Phase2Section() {
                 <p style={{ fontSize: '14px', color: '#a1a1a6', lineHeight: 1.6 }}>
                   {p.body}
                 </p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* ── THREE-MODEL ARCHITECTURE ── */}
+      <div
+        style={{
+          background: '#1d1d1f',
+          padding: '48px 24px',
+          minHeight: 'calc(100vh - 52px)',
+          display: 'flex',
+          alignItems: 'center',
+        }}
+      >
+        <div style={{ maxWidth: '1200px', margin: '0 auto', width: '100%' }}>
+          <p
+            style={{
+              fontSize: '11px',
+              letterSpacing: '0.3em',
+              textTransform: 'uppercase',
+              color: '#a1a1a6',
+              textAlign: 'center',
+              marginBottom: '16px',
+            }}
+          >
+            Three-Model Architecture
+          </p>
+          <h3
+            style={{
+              fontSize: 'clamp(1.8rem, 4vw, 2.5rem)',
+              fontWeight: 600,
+              letterSpacing: '-0.02em',
+              color: '#f5f5f7',
+              textAlign: 'center',
+              marginBottom: '12px',
+            }}
+          >
+            The Technology Trilemma.
+          </h3>
+          <p
+            style={{
+              fontSize: '15px',
+              color: '#a1a1a6',
+              textAlign: 'center',
+              marginBottom: '48px',
+              maxWidth: '620px',
+              margin: '0 auto 48px',
+            }}
+          >
+            Three distinct outcomes capture different dimensions of technological success.
+            The strategies that optimise each objective conflict — they cannot all be won simultaneously.
+          </p>
+
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
+              gap: '16px',
+            }}
+          >
+            {[
+              {
+                label: 'Survival',
+                model: 'Logistic Regression',
+                target: 'sustained_growth (0 / 1)',
+                question: 'Did the cluster sustain patent activity over 8 years following its birth?',
+                metrics: 'Accuracy: 78.3%  ·  ROC-AUC: 0.845',
+                accent: '#30d158',
+              },
+              {
+                label: 'Empire',
+                model: 'Ridge Regression',
+                target: 'Y_total_impact (log citations)',
+                question: 'Did the cluster generate massive total forward citation impact?',
+                metrics: 'R² = −0.03 (magnitude hard to predict)  ·  MAE: 0.54',
+                accent: '#ff9f0a',
+              },
+              {
+                label: 'Diamond',
+                model: 'Ridge Regression',
+                target: 'Y_avg_quality (citation percentile)',
+                question: 'Did the cluster maintain high average citation quality in later years?',
+                metrics: 'R² = 0.57  ·  MAE: 0.04',
+                accent: '#2997ff',
+              },
+            ].map((m) => (
+              <div
+                key={m.label}
+                style={{
+                  background: '#2c2c2e',
+                  border: '1px solid #3a3a3c',
+                  borderRadius: '18px',
+                  padding: '28px',
+                  borderTop: `3px solid ${m.accent}`,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '10px',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <span
+                    style={{
+                      fontSize: '19px',
+                      fontWeight: 700,
+                      color: m.accent,
+                      letterSpacing: '-0.02em',
+                    }}
+                  >
+                    {m.label}
+                  </span>
+                  <span
+                    style={{
+                      fontSize: '11px',
+                      color: '#6e6e73',
+                      background: '#3a3a3c',
+                      borderRadius: '6px',
+                      padding: '3px 8px',
+                    }}
+                  >
+                    {m.model}
+                  </span>
+                </div>
+                <p style={{ fontSize: '13px', color: '#a1a1a6', lineHeight: 1.6 }}>
+                  {m.question}
+                </p>
+                <div
+                  style={{
+                    fontSize: '11px',
+                    color: '#6e6e73',
+                    fontFamily: "'SF Mono', 'JetBrains Mono', monospace",
+                    background: 'rgba(0,0,0,0.3)',
+                    borderRadius: '6px',
+                    padding: '6px 10px',
+                  }}
+                >
+                  Target: {m.target}
+                </div>
+                <p style={{ fontSize: '12px', color: '#6e6e73' }}>{m.metrics}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* ── LIVE LABEL DISTRIBUTION ── */}
+      <div
+        style={{
+          background: '#000000',
+          padding: '48px 24px',
+          minHeight: 'calc(100vh - 52px)',
+          display: 'flex',
+          alignItems: 'center',
+        }}
+      >
+        <div style={{ maxWidth: '1200px', margin: '0 auto', width: '100%' }}>
+          <p
+            style={{
+              fontSize: '11px',
+              letterSpacing: '0.3em',
+              textTransform: 'uppercase',
+              color: '#a1a1a6',
+              textAlign: 'center',
+              marginBottom: '16px',
+            }}
+          >
+            Label Distribution
+          </p>
+          <h3
+            style={{
+              fontSize: 'clamp(1.8rem, 4vw, 2.5rem)',
+              fontWeight: 600,
+              letterSpacing: '-0.02em',
+              color: '#f5f5f7',
+              textAlign: 'center',
+              marginBottom: '12px',
+            }}
+          >
+            {summary ? 'Outcome across 200 clusters.' : 'Analysis complete.'}
+          </h3>
+          <p
+            style={{
+              fontSize: '14px',
+              color: '#a1a1a6',
+              textAlign: 'center',
+              marginBottom: '48px',
+              maxWidth: '560px',
+              margin: '0 auto 48px',
+            }}
+          >
+            Labels derived from empirical distribution — late-window mean (years 3–10) vs
+            early-window mean (years 0–2). No fixed thresholds applied.
+          </p>
+
+          {summary ? (
+            <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', justifyContent: 'center' }}>
+              {[
+                { value: totalClusters, label: 'Clusters Analysed', accent: '#f5f5f7' },
+                { value: sustainedCount, label: 'Sustained Growth', accent: '#30d158' },
+                { value: notSustainedCount, label: 'Tapered / Short-lived', accent: '#ff453a' },
+                { value: survivalRate, label: 'Survival Rate', accent: '#ffd60a' },
+              ].map((s) => (
+                <div
+                  key={s.label}
+                  style={{
+                    background: '#1d1d1f',
+                    border: '1px solid #3a3a3c',
+                    borderRadius: '14px',
+                    padding: '24px 28px',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '4px',
+                    minWidth: 160,
+                    flex: '1 1 0',
+                  }}
+                >
+                  <span
+                    style={{
+                      fontSize: 32,
+                      fontWeight: 700,
+                      letterSpacing: '-0.03em',
+                      color: s.accent,
+                      fontVariantNumeric: 'tabular-nums',
+                      lineHeight: 1,
+                    }}
+                  >
+                    {s.value ?? '—'}
+                  </span>
+                  <span style={{ fontSize: 12, color: '#6e6e73', letterSpacing: '0.02em' }}>
+                    {s.label}
+                  </span>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div
+              style={{
+                textAlign: 'center',
+                color: '#6e6e73',
+                fontSize: '14px',
+                padding: '40px',
+                border: '1px solid #3a3a3c',
+                borderRadius: '14px',
+                background: '#1d1d1f',
+              }}
+            >
+              Label distribution data will appear here once the Phase 2 summary is available.
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* ── GRAND CONCLUSION / TRILEMMA ── */}
+      <div
+        style={{
+          background: '#1d1d1f',
+          padding: '48px 24px',
+          minHeight: 'calc(100vh - 52px)',
+          display: 'flex',
+          alignItems: 'center',
+        }}
+      >
+        <div style={{ maxWidth: '1200px', margin: '0 auto', width: '100%' }}>
+          <p
+            style={{
+              fontSize: '11px',
+              letterSpacing: '0.3em',
+              textTransform: 'uppercase',
+              color: '#a1a1a6',
+              textAlign: 'center',
+              marginBottom: '16px',
+            }}
+          >
+            Grand Conclusion
+          </p>
+          <h3
+            style={{
+              fontSize: 'clamp(1.8rem, 4vw, 2.5rem)',
+              fontWeight: 600,
+              letterSpacing: '-0.02em',
+              color: '#f5f5f7',
+              textAlign: 'center',
+              marginBottom: '12px',
+            }}
+          >
+            Three objectives. Three strategies.
+          </h3>
+          <p
+            style={{
+              fontSize: '14px',
+              color: '#a1a1a6',
+              textAlign: 'center',
+              marginBottom: '48px',
+              maxWidth: '580px',
+              margin: '0 auto 48px',
+            }}
+          >
+            Bootstrap-validated coefficients and hypothesis tests reveal that the optimal
+            strategies for Survival, Empire, and Diamond are mutually exclusive.
+          </p>
+
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))',
+              gap: '16px',
+            }}
+          >
+            {[
+              {
+                goal: 'To Survive',
+                driver: 'Slope — Momentum',
+                feature: 'early_growth_slope',
+                evidence: 'Coefficient +0.921 · p = 0.002 (***)',
+                explanation:
+                  'Clusters that grow fast in their first three years are significantly more likely to sustain that growth. Speed of adoption is the primary predictor of longevity.',
+                accent: '#30d158',
+              },
+              {
+                goal: 'To Build an Empire',
+                driver: 'Scale — Mass',
+                feature: 'early_scale',
+                evidence: 'Coefficient −0.672 (Survival) · +Empire coefficient',
+                explanation:
+                  'Starting large predicts high total citation impact but actually hurts survival probability. Big clusters tend to saturate and taper rather than keep growing.',
+                accent: '#ff9f0a',
+              },
+              {
+                goal: 'To Build a Diamond',
+                driver: 'Quality — Citations',
+                feature: 'early_quality_z',
+                evidence: 'Only robust bootstrap predictor of future quality',
+                explanation:
+                  'Technical excellence is path-dependent. Early citation quality (cohort-normalized z-score) is the only feature that reliably predicts future quality. Speed and scale cannot compensate for a low-quality start.',
+                accent: '#2997ff',
+              },
+            ].map((c) => (
+              <div
+                key={c.goal}
+                style={{
+                  background: '#2c2c2e',
+                  border: '1px solid #3a3a3c',
+                  borderLeft: `4px solid ${c.accent}`,
+                  borderRadius: '14px',
+                  padding: '28px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '12px',
+                }}
+              >
+                <div>
+                  <p
+                    style={{
+                      fontSize: '11px',
+                      letterSpacing: '0.1em',
+                      textTransform: 'uppercase',
+                      color: c.accent,
+                      fontWeight: 700,
+                      marginBottom: '4px',
+                    }}
+                  >
+                    {c.goal}
+                  </p>
+                  <h4
+                    style={{
+                      fontSize: '18px',
+                      fontWeight: 700,
+                      color: '#f5f5f7',
+                      letterSpacing: '-0.02em',
+                    }}
+                  >
+                    {c.driver}
+                  </h4>
+                </div>
+                <p style={{ fontSize: '13px', color: '#a1a1a6', lineHeight: 1.6 }}>
+                  {c.explanation}
+                </p>
+                <div
+                  style={{
+                    fontSize: '11px',
+                    color: '#6e6e73',
+                    background: 'rgba(0,0,0,0.3)',
+                    borderRadius: '6px',
+                    padding: '6px 10px',
+                    fontFamily: "'SF Mono', 'JetBrains Mono', monospace",
+                  }}
+                >
+                  {c.feature}  ·  {c.evidence}
+                </div>
               </div>
             ))}
           </div>

@@ -319,17 +319,45 @@ describe('ClusterScoreRow', () => {
 
 ## Implementation Status
 
-**OVERALL STATUS: ⬜ NOT STARTED**
+**OVERALL STATUS: ✅ COMPLETE**
 
-- [ ] Define Phase 3 cluster candidates in notebook
-- [ ] Extract early-stage features using Phase 2 identical definitions
-- [ ] Apply trained model (no retraining)
-- [ ] Rank clusters by descending likelihood score
-- [ ] Write `likelihood_scores.parquet`
-- [ ] Create `tools/export_phase3_summary.py`
-- [ ] Create `GET /api/phase3/summary` route
-- [ ] Create `Phase3ScoringSummary` component tree
-- [ ] Implement colour thresholds in `ClusterScoreRow`
-- [ ] Write unit tests
-- [ ] Update `data/outputs/phase3/README.md` with confirmed schemas
-- [ ] Remove WIP placeholders from `types/index.ts`
+- [x] Define Phase 3 cluster candidates in notebook
+- [x] Extract early-stage features using Phase 2 identical definitions
+- [x] Apply trained model (no retraining)
+- [x] Rank clusters by descending likelihood score
+- [x] Write `phase3_scored_candidates.parquet` + `phase3_leaderboard.csv` (confirmed schemas)
+- [x] Create `tools/export_phase3_summary.py`
+- [x] Create `GET /api/phase3/summary` route
+- [x] Create `Phase3ScoringSummary` component tree (`ClusterScoreRow`, `RankedClusterList`, `ScoringHeader`, `ScoringCaption`, `index.tsx`)
+- [x] Implement colour thresholds in `ClusterScoreRow` (`pred_survival_prob` ≥ 0.7 green, 0.4–0.69 yellow, < 0.4 red)
+- [x] Write unit tests (29 passing)
+- [x] Update `data/outputs/phase3/README.md` with confirmed schemas
+- [x] Update `types/index.ts` — `TechScore` and `Phase3Summary` match actual snake_case column names
+- [x] Update `Phase3Section.tsx` — badge reflects live status; leaderboard rendered when data is available
+
+### Actual Output Schema (confirmed)
+
+**`phase3_leaderboard.csv`** (50 rows) / **`phase3_scored_candidates.parquet`** (200 rows)
+
+| Column | Type | Notes |
+|--------|------|-------|
+| `feature_funding_y0_2` | float64 | Early funding signal |
+| `feature_team_size` | float64 | Team size |
+| `feature_patent_count` | float64 | Patent count |
+| `feature_market_growth` | float64 | Market growth rate |
+| `pred_survival_prob` | float64 | **Primary 0–1 display score** |
+| `pred_empire_value` | float64 | Total impact (raw scale) |
+| `pred_diamond_rating` | float64 | Future quality |
+| `emerging_score` | float64 | Sort key (raw empire magnitude) |
+| `confidence_flag` | string | `"High Confidence"` \| `"Low Confidence: Small Team"` |
+
+**`phase3_summary.json`** (actual shape)
+
+```json
+{
+  "windowYears": 3,
+  "totalScored": 200,
+  "confidenceCounts": { "High Confidence": 50 },
+  "leaderboard": [ ... top 50 TechScore objects ... ]
+}
+```

@@ -153,7 +153,7 @@ The `IntroSection` component covers the full Introduction anchor and is structur
 │  min-height: 100vh  ·  bg: #000000                          │
 │  • position: relative; overflow: hidden                     │
 │  • Radial glow (rgba(41,151,255,0.18) ellipse)              │
-│  • HeroFigure SVG (opacity ~0.03, absolute behind content)  │
+│  • HeroFigure video placeholder (opacity 0.08, absolute)    │
 │  • CSS dot-network pattern (opacity: 0.07, absolute)        │
 │  Content (div#intro-content)                                │
 │    zIndex: 10; maxWidth: 1200px; padding: 0 12px; centred   │
@@ -304,8 +304,13 @@ occupies one full viewport (hero = 100vh, others = calc(100vh-52px)).
 - Client Component (`'use client'`) — uses `useState` + `useEffect` for scroll detection.
 
 ### Section Navigation (`SectionNav.tsx`)
-- **Removed from all rendered sections.** Per-section up/down arrow navigation was removed in favour of the sticky NavBar and CTA smooth-scroll buttons.
-- The `SectionNav.tsx` component file is retained in `app/components/ui/` but is not imported or rendered anywhere. It is a candidate for cleanup.
+- **Reimplemented as a fixed right-side floating widget** — rendered once in `app/page.tsx`, no props required.
+- **Up / Down section navigation**: scrolls to the adjacent section in page order. Buttons are muted and `disabled` at the first (`introduction`) and last (`phase3`) sections.
+- **Section dot indicator**: one dot per section, highlighted in `#2997ff` for the active section. Clicking any dot jumps directly to that section.
+- **Zoom In / Out controls**: adjusts `document.documentElement.style.zoom` from 70% to 150% in 10% increments. Current zoom percentage is displayed between the two buttons.
+- **Visual style**: frosted glass panel (`rgba(17,17,19,0.72)` + `blur(16px)`), `border-radius: 14px`, `right: 18px`, `top: 50%`, vertically centred.
+- Active section tracked via `IntersectionObserver` (threshold 0.25/0.5) — no prop threading.
+- Section order defined in `SECTION_IDS` constant inside the file.
 
 ### Component Map
 ```
@@ -325,8 +330,8 @@ app/
     ├── layout/
     │   └── NavBar.tsx               # 'use client' — sticky nav + CV pill link
     ├── ui/
-    │   ├── SectionNav.tsx           # 'use client' — UNUSED; retained for reference only
-    │   └── HeroFigure.tsx           # Decorative SVG hero background element
+    │   ├── SectionNav.tsx           # Fixed right-side widget — up/down nav + zoom in/out
+    │   └── HeroFigure.tsx           # Video placeholder (1920×1080 · 16:9 · MP4+WebM)
     └── pages/
         ├── IntroSection.tsx         # 'use client' — Hero → Problem → Objective → Dataset → Hypotheses → Timeline
         ├── Phase1Section.tsx        # Server Component
@@ -350,8 +355,10 @@ app/
 
 ### ✅ 3. SectionNav Component
 - File: `app/components/ui/SectionNav.tsx`
-- Originally: up/down pill navigation buttons between sections.
-- **Status: Removed from rendered output.** Per-section navigation replaced by sticky NavBar + CTA smooth-scroll. File retained but unused.
+- **Reimplemented** as a fixed right-side floating widget. Rendered in `app/page.tsx` with no props.
+- Features: Up/Down section navigation (disabled at boundaries), section dot indicator (9 dots, active = `#2997ff`), Zoom In/Out (`70%`–`150%`, `10%` steps), zoom % label.
+- Section tracking via `IntersectionObserver`.
+- **Status: Complete**
 
 ### ✅ 4. IntroSection — Hero + Problem Statement + Objective + Dataset + Hypotheses + Timeline
 - File: `app/components/pages/IntroSection.tsx`
@@ -384,16 +391,18 @@ app/
 - **Status: Complete**
 
 ### ✅ 8. Prominent Hero Figure
-- Decorative SVG (`HeroFigure.tsx`) added to hero viewport — low-contrast, atmospheric, positioned behind headline content.
-- Additional CSS network dot pattern at `opacity: 0.07` layered underneath.
-- **Status: Complete**
+- `HeroFigure.tsx` — **video placeholder** in the hero viewport, low-contrast (`opacity: 0.08`), atmospheric, positioned behind headline content via `absolute inset-0` wrapper in `HeroHeading.tsx`.
+- Swap in real video by adding files to `public/video/` and updating `<source>` `src` attributes in `HeroFigure.tsx`.
+- Recommended spec: **1920 × 1080 px · 16:9 · 10–30 s loop · MP4 (H.264) primary + WebM (VP9) fallback · muted**.
+- Additional CSS network dot pattern at `opacity: 0.07` layered underneath (unchanged).
+- **Status: Placeholder in place — real video TBD**
 
 ### ✅ 9. Responsive Typography & Layout
 - Verify `clamp()` font scaling and grid/flex layouts at 375px, 768px, 1200px.
 - Test NavBar collapse behavior on mobile (< 640px).
 - **Status: Complete** — `globals.css` contains `@media` rules for mobile (≤640px) and tablet (641–1024px).
   - NavBar: padding and height adjusted, gap tightened on small screens.
-  - Hero figure: opacity/scale reduced on small screens.
+  - Hero figure: opacity/scale reduced on small screens (via `.hero-figure` media query).
   - Model Principles pills: `flexWrap: 'wrap'` ensures no overflow on narrow viewports.
   - Dataset grid: `flex-wrap: wrap` with `flex: 1 1 180px` columns collapse gracefully.
   - Pre-submission visual QA at 375px / 768px / 1200px still recommended.
@@ -442,20 +451,20 @@ app/
 ## Task Status
 
 Story: 01 — Introduce the Project, Research Question, and Planned Timeline  
-**Story Status: [x] Complete — All core and responsive tasks implemented. Pre-submission visual QA at 375px/768px/1200px recommended.**
+**Story Status: [x] Complete — All tasks implemented. Phase statuses updated (Phase 2 & 3 → Complete). Timeline chip colors now use status-based palette. Pre-submission visual QA at 375px/768px/1200px recommended.**
 
 | Task | Status |
 |------|--------|
 | `globals.css` + layout import | ✅ Complete |
 | NavBar sticky navigation + CV pill link | ✅ Complete |
-| SectionNav up/down buttons | ~~✅ Complete~~ — **Removed from render** |
+| SectionNav up/down buttons | ✅ Complete — **Reimplemented** as fixed right-side widget with zoom |
 | IntroSection hero + problem statement + objective + dataset + hypotheses + timeline | ✅ Complete |
 | Standalone dataset page (`/dataset`) | ✅ Complete |
 | Standalone hypotheses page (`/hypotheses`) | ✅ Complete |
 | Root page composition (`page.tsx`) | ✅ Complete |
 | Project constants module (`constants/analysis.ts`) | ✅ Complete |
 | Timeline & milestones section (`#0b0b0d` bg) | ✅ Complete |
-| Prominent hero figure (`HeroFigure.tsx`) | ✅ Complete |
+| Prominent hero figure (`HeroFigure.tsx`) | 🔶 Placeholder — real video TBD (spec in `public/video/README.md`) |
 | CV profile page (`/cv`) | ✅ Complete |
 | Consistent `maxWidth: 1200px` across all sections | ✅ Complete |
 | Responsive typography & layout polish | ✅ Complete |

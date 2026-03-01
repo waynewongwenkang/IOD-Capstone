@@ -32,7 +32,7 @@ Source: `docs/stories/01-introduce-patent-dataset.md`
   - Success metric: Nav present, transparent at top, frosted-glass on scroll, active section underlined in `#2997ff`.
 - Each page section must include up/down **slide navigation buttons** to allow users to move between sections.
   - Success metric: `SectionNav` buttons present at bottom of each section; clicking scrolls smoothly to the target section.
-  - **Implementation note:** `SectionNav` component is built and `'use client'` declared (see Task 5). However, it is not currently rendered in any landing page section. Component is retained as a candidate for re-introduction.
+  - **Implementation note:** `SectionNav` is rendered in `app/page.tsx` as a fixed right-side floating widget with up/down section navigation, section dot indicator, and zoom in/out (70%–150%) controls.
 - Do **not** show fake loading animations or misleading progress indicators.
   - Success metric: All loading/progress indicators reflect real processing only.
 
@@ -112,8 +112,8 @@ The landing page adopts its color palette and typography directly from the
 | `--text-secondary` | `#a1a1a6` | Subheadings, captions |
 | `--text-muted` | `#6e6e73` | Metadata, eyebrows, dividers |
 | `--accent-blue` | `#2997ff` | CTAs, links, active nav |
-| `--accent-green` | `#30d158` | Phase 1 status (complete) |
-| `--accent-yellow` | `#ffd60a` | Phase 2 status (in-progress) |
+| `--accent-green` | `#30d158` | Phase 1/2/3 complete status chip |
+| `--accent-yellow` | `#ffd60a` | Phase 2 accent color |
 | `--border` | `#3a3a3c` | Card and divider borders |
 
 **Font stack:** `"SF Pro Display", -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif`
@@ -126,8 +126,8 @@ It is composed of four named sections that anchor navigation:
 |---------|--------|------------|-----------------|
 | Introduction | `#introduction` | `#000000` | — |
 | Phase 1 | `#phase1` | `#000000` | Green · Complete |
-| Phase 2 | `#phase2` | `#000000` | Yellow · In Progress |
-| Phase 3 | `#phase3` | `#000000` | Gray · Not Started |
+| Phase 2 | `#phase2` | `#000000` | Green · Complete |
+| Phase 3 | `#phase3` | `#000000` | Green · Complete |
 
 ### Sticky Navigation Bar (`NavBar.tsx`)
 - Fixed to the top of the viewport (`position: fixed; top: 0; z-index: 50`).
@@ -258,9 +258,9 @@ app/
 - Files: `Phase1Section.tsx`, `Phase2Section.tsx`, `Phase3Section.tsx` in `app/components/pages/`.
 - Server Components (no interactivity).
 - Phase 1: stats grid, 4-step methodology, output file listing. Green `#30d158` accent. Status: Complete.
-- Phase 2: 6 feature cards, modelling principles, leakage prevention badge. Yellow `#ffd60a` accent. Status: In Progress.
-- Phase 3: 4-step scoring process, disclaimer card. Blue `#2997ff` accent. Status: Not Started.
-- **Implementation note:** `<SectionNav>` is not currently rendered inside any phase section. Component is retained in `app/components/ui/SectionNav.tsx`.
+- Phase 2: 6 feature cards, modelling principles, leakage prevention badge. Yellow `#ffd60a` accent. Status: Complete.
+- Phase 3: 4-step scoring process, disclaimer card. Blue `#2997ff` accent. Status: Complete.
+- `<SectionNav>` is rendered in `app/page.tsx` as a fixed right-side widget — not inside individual phase sections.
 - **Status: Complete (static display)**
 
 ### ✅ 9. Root Page Composition
@@ -275,10 +275,11 @@ app/
 - All 85 tests passing (`npx jest --no-coverage`).
 - **Status: Complete**
 
-### ✅ 11. Prominent Hero Figure
-- A decorative SVG (`HeroFigure.tsx`) is present in the hero viewport. It is low-contrast, positioned behind headline content, and responsive (opacity/scale adjusted across breakpoints).
-- Implementation: `app/components/ui/HeroFigure.tsx` — low-opacity SVG network motif; included in `IntroSection.tsx` with `aria-hidden`.
-- **Status: Complete**
+### 🔶 11. Prominent Hero Figure
+- `HeroFigure.tsx` — **video placeholder** in the hero viewport. Low-contrast (`opacity: 0.08`), positioned behind headline content, responsive via `.hero-figure` media query in `globals.css`.
+- To activate: place `hero.mp4` (and optionally `hero.webm`) in `public/video/` and update the `<source>` `src` attributes in `app/components/ui/HeroFigure.tsx`.
+- Recommended spec: **1920 × 1080 px · 16:9 · 10–30 s loop · MP4 (H.264) + WebM (VP9) · muted**.
+- **Status: Placeholder in place — real video TBD**
 
 ### ✅ 12. Responsive Typography & Layout
 - Major headings and subheads use `clamp(...)` for fluid typography (see `IntroSection.tsx` headings). Grid and flex containers use `flex-wrap` and `minmax()` to collapse gracefully on narrow viewports.
@@ -330,7 +331,7 @@ app/
 ## Task Status
 
 Story: 02 — Introduce Patent Dataset  
-**Story Status: [~] In Progress**
+**Story Status: [x] Complete**
 
 | Task | Status |
 |------|--------|
@@ -345,8 +346,8 @@ Story: 02 — Introduce Patent Dataset
 | Phase1/2/3 Section components | ✅ Complete (static display) |
 | Root page composition (`page.tsx`) | ✅ Complete |
 | Tests (85/85 passing) | ✅ Complete |
-| Prominent hero figure | 🔲 Pending |
-| Responsive typography polish | 🔲 Pending |
+| Prominent hero figure | � Placeholder in place — real video TBD |
+| Responsive typography polish | ✅ Complete |
 
 ---
 

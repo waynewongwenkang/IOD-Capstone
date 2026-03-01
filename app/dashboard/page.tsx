@@ -2,18 +2,20 @@
  * @file app/dashboard/page.tsx
  * @description Phase 1/2/3 analytics dashboard.
  *
- * Async Server Component. Displays live Phase 1 clustering results and the
- * Phase 2 drivers summary when data files are present, with a pending state
- * when they are not. Phase 3 remains a placeholder until its pipeline runs.
+ * Async Server Component. Displays live Phase 1 clustering results,
+ * Phase 2 drivers summary, and Phase 3 scored leaderboard when output
+ * files are present; falls back to a pending-state card when they are not.
  *
  * @module dashboard
  *
  * @inputs  Phase 1 summary via lib/phase1-service
  *          Phase 2 summary via lib/phase2-service
+ *          Phase 3 summary via lib/phase3-service
  * @outputs Analytics dashboard JSX at /dashboard
  *
  * Leakage prevention: Phase 1 structural outputs only (no outcome labels).
  * Phase 2 displays derived post hoc labels only after model training is complete.
+ * Phase 3 scores use early-stage features only — no future information.
  */
 
 import React from 'react';
@@ -21,9 +23,11 @@ import Link from 'next/link';
 
 import { getPhase1Summary } from '@/lib/phase1-service';
 import { getPhase2Summary } from '@/lib/phase2-service';
+import { getPhase3Summary } from '@/lib/phase3-service';
 import NavBar from '@/app/components/layout/NavBar';
 import Phase1ClusteringSummary from '@/app/components/phases/Phase1ClusteringSummary';
 import Phase2DriversSummary from '@/app/components/phases/Phase2DriversSummary';
+import Phase3ScoringSummary from '@/app/components/phases/Phase3ScoringSummary';
 import ShadcnDashboardBlock from '@/app/components/blocks/ShadcnDashboardBlock';
 
 // ── Shared layout tokens ────────────────────────────────────────────────────
@@ -186,9 +190,10 @@ function PhasePlaceholder({
  * @returns {Promise<JSX.Element>}
  */
 export default async function DashboardPage() {
-  const [phase1Result, phase2Result] = await Promise.all([
+  const [phase1Result, phase2Result, phase3Result] = await Promise.all([
     getPhase1Summary(),
     getPhase2Summary(),
+    getPhase3Summary(),
   ]);
 
   return (
@@ -320,16 +325,19 @@ export default async function DashboardPage() {
               phase="Phase 3"
               label="Assessment of Emerging Technologies"
               color={PHASE3_COLOR}
-              status="pending"
+              status={phase3Result.success ? 'complete' : 'pending'}
             />
-            <PhasePlaceholder
-              phase="Phase 3"
-              title="Assessment of Emerging Technologies"
-              description="Relative growth likelihood scores (ranked by cluster) will appear here
-                once phase3_scoring.ipynb is complete and likelihood_scores.parquet
-                has been exported."
-              color={PHASE3_COLOR}
-            />
+
+            {phase3Result.success ? (
+              <Phase3ScoringSummary summary={phase3Result.data} />
+            ) : (
+              <PhasePlaceholder
+                phase="Phase 3"
+                title="Assessment of Emerging Technologies"
+                description="Relative growth likelihood scores (ranked by cluster) will appear here once phase3_scoring.ipynb is complete and phase3_summary.json has been exported to data/outputs/phase3/."
+                color={PHASE3_COLOR}
+              />
+            )}
           </div>
         </section>
 

@@ -1,9 +1,16 @@
+/**
+ * ChartPair — intro / Phase 1 section charts.
+ * Uses Phase1GrowthChart (intro-only copy) so the intro and dashboard
+ * line charts can be fine-tuned independently.
+ */
 "use client";
 
 import React, { useState, useMemo } from 'react';
 import dynamic from 'next/dynamic';
 
-const ShadcnDashboardChart = dynamic(() => import('./ShadcnDashboardChart.client'), { ssr: false });
+// NOTE: Do NOT swap this back to ShadcnDashboardChart.client.
+// Phase1GrowthChart is the intro-specific copy; fine-tune it independently.
+const Phase1GrowthChart = dynamic(() => import('./Phase1GrowthChart.client'), { ssr: false });
 const Top5ClustersChart = dynamic(() => import('./Top5ClustersChart.client'), { ssr: false });
 
 interface Props {
@@ -47,7 +54,7 @@ export default function ChartPair({ clusters, showTop5 = true, showGrowth = true
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6" style={{ alignItems: 'stretch' }}>
       {showGrowth && (
         <div style={{ background: '#1d1d1f', border: '1px solid #3a3a3c', borderRadius: 12, padding: 16, flex: '1 1 0', minHeight: 380 }}>
-          <ShadcnDashboardChart
+          <Phase1GrowthChart
             data={data}
             selectedClusters={selectedClusters}
             colors={colors}

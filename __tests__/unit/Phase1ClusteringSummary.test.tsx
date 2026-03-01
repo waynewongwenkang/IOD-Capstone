@@ -11,6 +11,7 @@ import { render, screen } from '@testing-library/react';
 import ClusterCountSummary from '../../app/components/phases/Phase1ClusteringSummary/ClusterCountSummary';
 import TopClustersList from '../../app/components/phases/Phase1ClusteringSummary/TopClustersList';
 import GrowthSeriesChart from '../../app/components/phases/Phase1ClusteringSummary/GrowthSeriesChart';
+import ClusterTermsTags from '../../app/components/phases/Phase1ClusteringSummary/ClusterTermsTags';
 import type { ClusterSummary, TechTimeSeriesPoint } from '../../types';
 
 // ── Shared test fixtures ────────────────────────────────────────────────────
@@ -33,6 +34,7 @@ const MOCK_CLUSTERS: ClusterSummary[] = [
     startYear: 1976,
     endYear: 2024,
     growthSeries: makeGrowthSeries(4, 5),
+    topTerms: ['signal', 'amplifier', 'circuit'],
   },
   {
     clusterId: 70,
@@ -41,6 +43,7 @@ const MOCK_CLUSTERS: ClusterSummary[] = [
     startYear: 1976,
     endYear: 2024,
     growthSeries: makeGrowthSeries(70, 5),
+    topTerms: ['sensor', 'detector', 'measurement'],
   },
   {
     clusterId: 15,
@@ -49,6 +52,7 @@ const MOCK_CLUSTERS: ClusterSummary[] = [
     startYear: 1990,
     endYear: 2024,
     growthSeries: makeGrowthSeries(15, 5),
+    topTerms: ['wireless', 'network', 'signal'],
   },
 ];
 
@@ -217,3 +221,42 @@ describe('GrowthSeriesChart', () => {
     expect(container.firstChild).toBeNull();
   });
 });
+
+// ── ClusterTermsTags ────────────────────────────────────────────────────────
+
+describe('ClusterTermsTags', () => {
+  it('renders pill tags for each visible term', () => {
+    render(<ClusterTermsTags terms={['signal', 'amplifier', 'circuit']} />);
+    expect(screen.getByText('signal')).toBeInTheDocument();
+    expect(screen.getByText('amplifier')).toBeInTheDocument();
+    expect(screen.getByText('circuit')).toBeInTheDocument();
+  });
+
+  it('returns null when terms is empty', () => {
+    const { container } = render(<ClusterTermsTags terms={[]} />);
+    expect(container.firstChild).toBeNull();
+  });
+
+  it('respects maxVisible — does not render beyond the limit', () => {
+    const terms = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j'];
+    render(<ClusterTermsTags terms={terms} maxVisible={4} />);
+    expect(screen.getByText('a')).toBeInTheDocument();
+    expect(screen.getByText('d')).toBeInTheDocument();
+    expect(screen.queryByText('e')).not.toBeInTheDocument();
+  });
+
+  it('defaults to showing 8 terms', () => {
+    const terms = Array.from({ length: 12 }, (_, i) => `term${i}`);
+    render(<ClusterTermsTags terms={terms} />);
+    // Default maxVisible is 8
+    expect(screen.getByText('term0')).toBeInTheDocument();
+    expect(screen.getByText('term7')).toBeInTheDocument();
+    expect(screen.queryByText('term8')).not.toBeInTheDocument();
+  });
+
+  it('renders accessible container with aria-label', () => {
+    render(<ClusterTermsTags terms={['signal']} />);
+    expect(screen.getByLabelText('Cluster descriptive terms')).toBeInTheDocument();
+  });
+});
+

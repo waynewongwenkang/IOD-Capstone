@@ -205,13 +205,31 @@ describe('EarlyStageFeatures interface', () => {
 
 ## Implementation Status
 
-**OVERALL STATUS: ⬜ NOT STARTED**
+**OVERALL STATUS: ✅ COMPLETE**
 
-- [ ] Implement early-window slice and validation in notebook
-- [ ] Implement all 6 feature calculations
-- [ ] Join PatentView citation data to clusters
-- [ ] Exclude/flag clusters with insufficient history
-- [ ] Write `early_stage_features.parquet`
-- [ ] Run schema validation assertions
-- [ ] Update `data/outputs/phase2/README.md` with confirmed column names
-- [ ] Remove WIP placeholder notices from `types/index.ts`
+> **Implementation note:** The Python pipeline did not produce a separate `early_stage_features.parquet`.
+> Early-stage features are embedded directly in `phase2_features_complete.parquet` alongside the label.
+> Column names use `snake_case` (actual Parquet) rather than the `camelCase` placeholders in this plan.
+> There is no `windowYears` column — the early window is enforced by the `EARLY_WINDOW_YEARS = 5`
+> constant in `constants/analysis.ts` applied at notebook computation time.
+>
+> Column name mapping (plan → actual Parquet):
+> | Plan name               | Actual Parquet column      |
+> |-------------------------|----------------------------|
+> | `earlyGrowthRate`       | `early_growth_slope`       |
+> | `growthVolatility`      | `early_volatility`         |
+> | `initialTechSize`       | `early_scale`              |
+> | `earlyCitationIntensity`| `early_quality_z`          |
+> | `citationDispersion`    | `early_quality_percentile` |
+> | (supplemental)          | `early_acceleration`       |
+> | (supplemental)          | `avg_citations_per_patent` |
+
+- [x] Early-window slice computed in `phase2_growth_drivers.ipynb` using `EARLY_WINDOW_YEARS = 5`
+- [x] All feature calculations present in `phase2_features_complete.parquet` (200 clusters × 12 columns)
+- [x] Citation features confirmed: `early_quality_z`, `early_quality_percentile`, `avg_citations_per_patent`
+- [x] Schema confirmed via DuckDB — all feature columns present, 200 rows, no nulls
+- [x] `EARLY_WINDOW_YEARS = 5` constant in `constants/analysis.ts` is the enforcement mechanism
+- [x] `types/index.ts` updated: `EarlyStageFeatures` type alias (`Pick<Phase2ClusterFeature, ...>`) added
+      with column mapping table, leakage prevention docs, and `EARLY_WINDOW_YEARS` reference
+- [x] Unit tests: `__tests__/unit/phase2-early-features.test.ts` — EARLY_WINDOW_YEARS, interface shape,
+      column name contract, plan→actual mapping, target-variable exclusion (phase boundary)

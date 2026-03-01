@@ -167,11 +167,20 @@ describe('GrowthLabel interface', () => {
 
 ## Implementation Status
 
-**OVERALL STATUS: ⬜ NOT STARTED**
+**OVERALL STATUS: ✅ COMPLETE**
 
-- [ ] Implement labelling function in `phase2_growth_drivers.ipynb`
-- [ ] Document labelling method (threshold rationale) in notebook
-- [ ] Write `growth_labels.parquet` to `data/outputs/phase2/`
-- [ ] Run schema validation assertions
-- [ ] Update `data/outputs/phase2/README.md` with confirmed column names
-- [ ] Remove WIP placeholders from `types/index.ts` `GrowthLabel` interface
+> **Implementation note:** The Python pipeline did not produce a standalone `growth_labels.parquet`.
+> Labels are embedded directly in `phase2_features_complete.parquet` as `sustained_growth` (BIGINT, 0|1).
+> Confirmed via DuckDB: 113 LONG_TERM (56.5%), 87 SHORT_LIVED (43.5%), 200 clusters total.
+>
+> The placeholder `GrowthLabel` interface (string label form) was implemented as `GrowthLabel` +
+> `GrowthPatternLabel` + `GROWTH_LABEL_MAP` in `types/index.ts` to provide the semantic mapping layer.
+
+- [x] Labelling embedded in `phase2_growth_drivers.ipynb` as `sustained_growth` column (binary int)
+- [x] Labelling method documented: empirical median split on full historical series, no fixed threshold
+- [x] Labels embedded in `phase2_features_complete.parquet` (no separate `growth_labels.parquet`)
+- [x] Schema confirmed via DuckDB — column, dtype, and distribution verified
+- [x] `data/outputs/phase2/README.md` updated with confirmed column schemas for all Phase 2 files
+- [x] `types/index.ts` updated: `Phase2ClusterFeature` completed (3 missing columns added),
+      `GrowthPatternLabel` type alias added, `GROWTH_LABEL_MAP` const added, `GrowthLabel` interface added
+- [x] Unit tests written: `__tests__/unit/phase2-growth-labels.test.ts` (GROWTH_LABEL_MAP, GrowthLabel, distribution)
