@@ -9,7 +9,7 @@
  * - Zoom In / Zoom Out buttons to adjust page scale (70%–150%, 10% steps).
  * - Buttons are disabled (muted) when at the first or last section, or at
  *   the zoom boundary.
- * - Active section is tracked via IntersectionObserver — no manual prop
+ * - Active section is tracked via scroll-position listener — no manual prop
  *   threading required. Simply render <SectionNav /> once in the root layout.
  *
  * Section order is defined in SECTION_IDS. Add / reorder IDs here as the
@@ -24,15 +24,14 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 
 // ─── Section order ───────────────────────────────────────────────────────────
 // Must match the rendered id="" attributes on page sections, top → bottom.
+// Phase sections (phase1/phase2/phase3) will be added here once their
+// section structure is finalised.
 const SECTION_IDS: string[] = [
   'introduction',
   'problem-statement',
   'objective',
   'dataset',
   'timeline',
-  'phase1',
-  'phase2',
-  'phase3',
 ];
 
 // ─── Zoom configuration ──────────────────────────────────────────────────────
