@@ -118,6 +118,7 @@ export default function SectionNav() {
   // Debugging overlay (enabled by adding ?debug_nav=1 to the URL)
   const [debugState, setDebugState] = useState<{ scrollY: number; activeIdx: number; navigating: boolean; dists: number[] }>({ scrollY: 0, activeIdx: 0, navigating: false, dists: [] });
   const [isClient, setIsClient] = useState(false);
+  const [wheelInfo, setWheelInfo] = useState<{ target?: string; deltaY?: number; prevented?: boolean; time?: number }>({});
 
   // ── Scroll-position tracker (manual scrolling only) ──────────────────────
   useEffect(() => {
@@ -174,6 +175,26 @@ export default function SectionNav() {
   useEffect(() => {
     setIsClient(true);
   }, []);
+
+  // Wheel event logger to detect if any element is intercepting wheel events
+  useEffect(() => {
+    if (!isClient) return;
+    let lastTime = 0;
+    const handler = (e: WheelEvent) => {
+      const prevented = e.defaultPrevented;
+      const tgt = e.target && (e.target as HTMLElement).id ? `#${(e.target as HTMLElement).id}` : (e.target as HTMLElement).tagName;
+      const now = Date.now();
+      // throttle updates to ~120ms
+      if (now - lastTime > 110) {
+        lastTime = now;
+        setWheelInfo({ target: String(tgt), deltaY: e.deltaY, prevented, time: now });
+      }
+    };
+
+    // listen in capture phase so we see events before handlers that call stopPropagation
+    window.addEventListener('wheel', handler as EventListener, { capture: true, passive: true });
+    return () => window.removeEventListener('wheel', handler as EventListener, { capture: true });
+  }, [isClient]);
 
   // ── Restore zoom on mount ────────────────────────────────────────────────
   useEffect(() => {
