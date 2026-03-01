@@ -207,8 +207,36 @@ export default function SectionNav() {
       setIsNavigating(false);
     }, 1100);
 
-    const top = el.getBoundingClientRect().top + window.scrollY - NAV_H;
-    window.scrollTo({ top, behavior: 'smooth' });
+    // Robust scrolling: find the nearest scrollable ancestor and scroll it.
+    // In some embedded webviews or when an inner container handles scrolling,
+    // `window.scrollTo` may not move the closest scroll container. This helper
+    // finds the scroll parent and scrolls it so the nav works across browsers
+    // and webviews (Chromium, Firefox, Simple Browser).
+    function getScrollParent(node: HTMLElement | null): HTMLElement | Window {
+      if (!node) return window;
+      let parent: HTMLElement | null = node.parentElement;
+      while (parent) {
+        const style = window.getComputedStyle(parent);
+        const overflowY = style.overflowY;
+        if ((overflowY === 'auto' || overflowY === 'scroll') && parent.scrollHeight > parent.clientHeight) {
+          return parent;
+        }
+        parent = parent.parentElement;
+      }
+      return window;
+    }
+
+    const scroller = getScrollParent(el);
+    if (scroller === window) {
+      const top = el.getBoundingClientRect().top + window.scrollY - NAV_H;
+      window.scrollTo({ top, behavior: 'smooth' });
+    } else {
+      const parent = scroller as HTMLElement;
+      const parentRect = parent.getBoundingClientRect();
+      const elRect = el.getBoundingClientRect();
+      const top = parent.scrollTop + (elRect.top - parentRect.top) - NAV_H;
+      parent.scrollTo({ top, behavior: 'smooth' });
+    }
   }, []);
 
   const goUp = useCallback(() => {
