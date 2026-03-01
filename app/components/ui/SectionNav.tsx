@@ -104,6 +104,7 @@ const Divider = () => (
 export default function SectionNav() {
   const [activeIdx, setActiveIdx]   = useState(0);
   const [zoom, setZoom]             = useState(ZOOM_DEFAULT);
+  const [isNavigating, setIsNavigating] = useState(false);
 
   // Refs that track in-flight programmatic navigation.
   // While navigating, the scroll listener must NOT update activeIdx — it would
@@ -154,28 +155,35 @@ export default function SectionNav() {
     const el = document.getElementById(id);
     if (!el) return;
 
-    // Update index immediately — before scroll fires any listener
+    // If already navigating, ignore subsequent requests
+    if (isNavigating) return;
+
+    // Update index immediately so UI reflects intent
     setActiveIdx(targetIdx);
 
-    // Lock scroll listener
+    // Lock scroll listener and disable controls
     navigatingRef.current = true;
+    setIsNavigating(true);
     if (navTimerRef.current) clearTimeout(navTimerRef.current);
+    // Keep lock slightly longer than expected smooth-scroll durations to
+    // avoid intermediate 'onScroll' updates when users click quickly.
     navTimerRef.current = setTimeout(() => {
       navigatingRef.current = false;
-    }, 1000);
+      setIsNavigating(false);
+    }, 1100);
 
     const top = el.getBoundingClientRect().top + window.scrollY - NAV_H;
     window.scrollTo({ top, behavior: 'smooth' });
   }, []);
 
   const goUp = useCallback(() => {
-    if (activeIdx <= 0) return;
+    if (activeIdx <= 0 || isNavigating) return;
     const next = activeIdx - 1;
     scrollToId(SECTION_IDS[next], next);
   }, [activeIdx, scrollToId]);
 
   const goDown = useCallback(() => {
-    if (activeIdx >= SECTION_IDS.length - 1) return;
+    if (activeIdx >= SECTION_IDS.length - 1 || isNavigating) return;
     const next = activeIdx + 1;
     scrollToId(SECTION_IDS[next], next);
   }, [activeIdx, scrollToId]);
@@ -263,10 +271,10 @@ export default function SectionNav() {
       {/* ── Up ── */}
       <button
         onClick={goUp}
-        disabled={atTop}
-        title={atTop ? 'No previous section' : `Go to: ${SECTION_IDS[activeIdx - 1]}`}
-        aria-label={atTop ? 'Already at first section' : `Scroll up to ${SECTION_IDS[activeIdx - 1]}`}
-        style={btnStyle(atTop)}
+        disabled={atTop || isNavigating}
+        title={atTop || isNavigating ? 'No previous section' : `Go to: ${SECTION_IDS[activeIdx - 1]}`}
+        aria-label={atTop || isNavigating ? 'Already at first section' : `Scroll up to ${SECTION_IDS[activeIdx - 1]}`}
+        style={btnStyle(atTop || isNavigating)}
       >
         <IconUp />
       </button>
@@ -276,7 +284,8 @@ export default function SectionNav() {
         {SECTION_IDS.map((id, i) => (
           <button
             key={id}
-            onClick={() => scrollToId(id, i)}
+            onClick={() => !isNavigating && scrollToId(id, i)}
+            disabled={isNavigating}
             title={id.replace(/-/g, ' ')}
             aria-label={`Jump to ${id.replace(/-/g, ' ')}`}
             style={{
@@ -286,7 +295,7 @@ export default function SectionNav() {
               background: i === activeIdx ? '#2997ff' : '#3a3a3c',
               border: 'none',
               padding: 0,
-              cursor: 'pointer',
+              cursor: isNavigating ? 'default' : 'pointer',
               transition: 'all 0.2s',
               flexShrink: 0,
             }}
@@ -297,10 +306,10 @@ export default function SectionNav() {
       {/* ── Down ── */}
       <button
         onClick={goDown}
-        disabled={atBottom}
-        title={atBottom ? 'No next section' : `Go to: ${SECTION_IDS[activeIdx + 1]}`}
-        aria-label={atBottom ? 'Already at last section' : `Scroll down to ${SECTION_IDS[activeIdx + 1]}`}
-        style={btnStyle(atBottom)}
+        disabled={atBottom || isNavigating}
+        title={atBottom || isNavigating ? 'No next section' : `Go to: ${SECTION_IDS[activeIdx + 1]}`}
+        aria-label={atBottom || isNavigating ? 'Already at last section' : `Scroll down to ${SECTION_IDS[activeIdx + 1]}`}
+        style={btnStyle(atBottom || isNavigating)}
       >
         <IconDown />
       </button>
