@@ -3,8 +3,13 @@
 @tailwind utilities;
 
 /* ─── Base resets ─────────────────────────────── */
+/* NOTE: do NOT set height:100% on html/body — that clamps the body to the
+   viewport and prevents window.scrollTo() from working in any browser,
+   including Chromium-based webviews (VS Code Simple Browser). */
 html {
   scroll-behavior: smooth;
+  /* Document-level snap: every section snap-aligns to the top edge */
+  scroll-snap-type: y proximity;
 }
 
 body {
@@ -17,15 +22,29 @@ body {
 }
 
 /* ─── Section snap scrolling ─────────────────── */
+/* .snap-container is kept for legacy compatibility but is not used in the
+   current layout. Document-level scroll-snap is set on <html> above. */
 .snap-container {
   scroll-snap-type: y mandatory;
-  overflow-y: scroll;
-  height: 100vh;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .snap-section {
   scroll-snap-align: start;
   scroll-snap-stop: always;
+}
+
+/* Webkit scrollbar styling to make the handle visible inside embedded browsers */
+::-webkit-scrollbar {
+  width: 12px;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(58,58,60,0.6);
+  border-radius: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
 }
 
 /* ─── Nav active indicator ────────────────────── */
