@@ -27,7 +27,11 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 // Phase sections (phase1/phase2/phase3) will be added here once their
 // section structure is finalised.
 const SECTION_IDS: string[] = [
-  'introduction',
+  // The intro visual content uses `id="intro-content"` (inner container)
+  // while the section wrapper remains `id="introduction"`. Use the
+  // inner id so programmatic scrolling lands the visible hero content
+  // correctly at the nav offset.
+  'intro-content',
   'problem-statement',
   'objective',
   'dataset',
