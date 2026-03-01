@@ -155,6 +155,7 @@ export default function SectionNav() {
               if (!el) return Number.POSITIVE_INFINITY;
               return Math.abs(el.getBoundingClientRect().top - NAV_H);
             });
+            // Use the component state `activeIdx` here (captured from closure)
             setDebugState((prev) => ({ ...prev, scrollY: window.scrollY, activeIdx, navigating: navigatingRef.current, dists }));
           }, 250);
         }
