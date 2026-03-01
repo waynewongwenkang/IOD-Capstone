@@ -20,7 +20,7 @@
  * @outputs Fixed-position JSX widget on the right side of the viewport.
  */
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 
 // ─── Section order ───────────────────────────────────────────────────────────
 // Must match the rendered id="" attributes on page sections, top → bottom.
@@ -103,60 +103,77 @@ export default function SectionNav() {
   const [activeIdx, setActiveIdx]   = useState(0);
   const [zoom, setZoom]             = useState(ZOOM_DEFAULT);
 
-  // ── Track visible section via scroll position ───────────────────────────
-  // IntersectionObserver only fires on threshold crossings, leaving activeIdx
-  // stale when thresholds were already passed. A scroll listener that picks
-  // the section with the greatest visible pixel height is reliable.
-  useEffect(() => {
-    const NAV_H = 52;
+  // Refs that track in-flight programmatic navigation.
+  // While navigating, the scroll listener must NOT update activeIdx — it would
+  // read intermediate positions during the smooth-scroll animation and corrupt
+  // the index, causing the next up/down press to skip or go backwards.
+  const navigatingRef  = useRef(false);
+  const navTimerRef    = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  const NAV_H = 52;
+
+  // ── Scroll-position tracker (manual scrolling only) ──────────────────────
+  useEffect(() => {
     const onScroll = () => {
+      if (navigatingRef.current) return; // ignore during programmatic scrolls
+
       let bestIdx = 0;
-      let bestVisible = -Infinity;
+      let bestVisible = -1;
       for (let i = 0; i < SECTION_IDS.length; i++) {
         const el = document.getElementById(SECTION_IDS[i]);
         if (!el) continue;
-        const rect = el.getBoundingClientRect();
-        const topClipped  = Math.max(rect.top, NAV_H);
-        const botClipped  = Math.min(rect.bottom, window.innerHeight);
-        const visiblePx   = botClipped - topClipped;
-        if (visiblePx > bestVisible) {
-          bestVisible = visiblePx;
-          bestIdx = i;
-        }
+        const rect       = el.getBoundingClientRect();
+        const topClipped = Math.max(rect.top, NAV_H);
+        const botClipped = Math.min(rect.bottom, window.innerHeight);
+        const visible    = Math.max(0, botClipped - topClipped);
+        if (visible > bestVisible) { bestVisible = visible; bestIdx = i; }
       }
       setActiveIdx(bestIdx);
     };
 
     window.addEventListener('scroll', onScroll, { passive: true });
-    onScroll(); // run once on mount to set initial state
+    onScroll(); // set initial active section on mount
     return () => window.removeEventListener('scroll', onScroll);
-  }, []);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // ── Restore zoom on mount (in case of hot reload) ───────────────────────
+  // ── Restore zoom on mount ────────────────────────────────────────────────
   useEffect(() => {
     (document.documentElement.style as unknown as Record<string, string>).zoom =
       String(ZOOM_DEFAULT);
   }, []);
 
-  // ── Navigation ──────────────────────────────────────────────────────────
-  const NAV_H = 52;
-
-  const scrollToId = useCallback((id: string) => {
+  // ── Programmatic navigation ───────────────────────────────────────────────
+  // 1. Set activeIdx immediately (so the dot indicator updates at once)
+  // 2. Set the navigating lock for 1 s (longer than any smooth-scroll)
+  // 3. Scroll to target with nav-bar offset
+  const scrollToId = useCallback((id: string, targetIdx: number) => {
     const el = document.getElementById(id);
     if (!el) return;
+
+    // Update index immediately — before scroll fires any listener
+    setActiveIdx(targetIdx);
+
+    // Lock scroll listener
+    navigatingRef.current = true;
+    if (navTimerRef.current) clearTimeout(navTimerRef.current);
+    navTimerRef.current = setTimeout(() => {
+      navigatingRef.current = false;
+    }, 1000);
+
     const top = el.getBoundingClientRect().top + window.scrollY - NAV_H;
     window.scrollTo({ top, behavior: 'smooth' });
   }, []);
 
   const goUp = useCallback(() => {
     if (activeIdx <= 0) return;
-    scrollToId(SECTION_IDS[activeIdx - 1]);
+    const next = activeIdx - 1;
+    scrollToId(SECTION_IDS[next], next);
   }, [activeIdx, scrollToId]);
 
   const goDown = useCallback(() => {
     if (activeIdx >= SECTION_IDS.length - 1) return;
-    scrollToId(SECTION_IDS[activeIdx + 1]);
+    const next = activeIdx + 1;
+    scrollToId(SECTION_IDS[next], next);
   }, [activeIdx, scrollToId]);
 
   // ── Zoom ─────────────────────────────────────────────────────────────────
@@ -255,7 +272,7 @@ export default function SectionNav() {
         {SECTION_IDS.map((id, i) => (
           <button
             key={id}
-            onClick={() => scrollToId(id)}
+            onClick={() => scrollToId(id, i)}
             title={id.replace(/-/g, ' ')}
             aria-label={`Jump to ${id.replace(/-/g, ' ')}`}
             style={{
