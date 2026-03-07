@@ -11,13 +11,19 @@ interface Props {
   showLegend?: boolean;
   onYearSelect?: (year: string | number) => void;
   selectedYear?: string | number;
+  /** Year → total-all-clusters count, used for share % in tooltip */
+  yearTotals?: Record<string, number>;
+  /** Currently selected cluster ID (highlights line) */
+  selectedClusterId?: number | null;
+  /** Called when a line is clicked — selects that cluster (and optionally a year) */
+  onClusterSelect?: (clusterId: number, year?: number) => void;
 }
 
 function valueFormatter(value: number) {
   return value.toLocaleString();
 }
 
-export default function ShadcnDashboardChart({ data, selectedClusters, colors, onToggleCluster, showLegend = true, onYearSelect, selectedYear }: Props) {
+export default function ShadcnDashboardChart({ data, selectedClusters, colors, onToggleCluster, showLegend = true, onYearSelect, selectedYear, yearTotals: _yearTotals, selectedClusterId, onClusterSelect }: Props) {
   return (
     <div style={{ height: 380, position: 'relative' }} className="w-full">
       <ResponsiveContainer width="100%" height="100%">
@@ -25,9 +31,15 @@ export default function ShadcnDashboardChart({ data, selectedClusters, colors, o
           data={data}
           margin={{ top: 10, right: 20, left: 0, bottom: 0 }}
           onClick={(e: any) => {
-            // Recharts provides activeLabel when clicking near a tick/point
             const label = e?.activeLabel;
-            if (label !== undefined && label !== null) onYearSelect && onYearSelect(label);
+            if (label !== undefined && label !== null) {
+              onYearSelect && onYearSelect(label);
+              const firstKey = e?.activePayload?.[0]?.dataKey as string | undefined;
+              if (firstKey?.startsWith('c') && onClusterSelect) {
+                const cid = parseInt(firstKey.slice(1), 10);
+                if (!isNaN(cid)) onClusterSelect(cid, Number(label));
+              }
+            }
           }}
         >
           <CartesianGrid stroke="#262626" strokeDasharray="3 3" />
@@ -97,17 +109,24 @@ export default function ShadcnDashboardChart({ data, selectedClusters, colors, o
             cursor={{ fill: 'rgba(255,255,255,0.04)' }}
           />
           {/* Default Recharts legend removed — using accessible custom legend below to avoid duplicate entries */}
-          {selectedClusters.map((c: any, i: number) => (
-            <Line
-              key={c.clusterId}
-              type="monotone"
-              dataKey={`c${c.clusterId}`}
-              stroke={colors[i % colors.length]}
-              strokeWidth={2}
-              dot={false}
-              name={c.clusterName}
-            />
-          ))}
+          {selectedClusters.map((c: any, i: number) => {
+            const isSelected = selectedClusterId !== undefined && selectedClusterId !== null
+              ? c.clusterId === selectedClusterId
+              : true;
+            return (
+              <Line
+                key={c.clusterId}
+                type="monotone"
+                dataKey={`c${c.clusterId}`}
+                stroke={colors[i % colors.length]}
+                strokeWidth={isSelected ? 2.5 : 1.5}
+                strokeOpacity={isSelected ? 1 : 0.35}
+                dot={false}
+                name={c.clusterName}
+                activeDot={{ r: 4, strokeWidth: 0 }}
+              />
+            );
+          })}
 
           {/* If a year is selected, draw a vertical reference line and dots for each series */}
           {selectedYear !== undefined && selectedYear !== null && (

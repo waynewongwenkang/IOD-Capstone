@@ -34,7 +34,12 @@ const SECTION_IDS: string[] = [
   'problem-statement',
   'objective',
   'dataset',
+  'architecture',
   'timeline',
+  // Phase 1 anchors (existing in Phase1Section)
+  'phase1',
+  'phase1-methodology',
+  'phase1-analysis',
 ];
 
 // ─── Zoom configuration ──────────────────────────────────────────────────────
@@ -118,7 +123,8 @@ export default function SectionNav() {
   // Debugging overlay (enabled by adding ?debug_nav=1 to the URL)
   const [debugState, setDebugState] = useState<{ scrollY: number; activeIdx: number; navigating: boolean; dists: number[] }>({ scrollY: 0, activeIdx: 0, navigating: false, dists: [] });
   const [isClient, setIsClient] = useState(false);
-  const [wheelInfo, setWheelInfo] = useState<{ target?: string; deltaY?: number; prevented?: boolean; time?: number }>({});
+  // wheelInfo is captured for debug diagnostics; prefixed to suppress unused-var lint
+  const [_wheelInfo, setWheelInfo] = useState<{ target?: string; deltaY?: number; prevented?: boolean; time?: number }>({});
 
   // ── Scroll-position tracker (manual scrolling only) ──────────────────────
   useEffect(() => {
@@ -150,7 +156,7 @@ export default function SectionNav() {
       try {
         const url = new URL(window.location.href);
         if (url.searchParams.has('debug_nav')) {
-          dbgTimer = setInterval(() => {
+            dbgTimer = setInterval(() => {
             const dists = SECTION_IDS.map((id) => {
               const el = document.getElementById(id);
               if (!el) return Number.POSITIVE_INFINITY;
@@ -248,31 +254,104 @@ export default function SectionNav() {
     }
 
     const scroller = getScrollParent(el);
+
+    // compute target top relative to the scroller (window or element)
+    let targetTop = 0;
     if (scroller === window) {
-      const top = el.getBoundingClientRect().top + window.scrollY - NAV_H;
-      window.scrollTo({ top, behavior: 'smooth' });
+      targetTop = el.getBoundingClientRect().top + window.scrollY - NAV_H;
+      try {
+        window.scrollTo({ top: targetTop, behavior: 'smooth' });
+      } catch (err) {
+        // some webviews may ignore smooth behavior — fallback to direct assignment
+        window.scrollTo(0, targetTop);
+      }
     } else {
       const parent = scroller as HTMLElement;
       const parentRect = parent.getBoundingClientRect();
       const elRect = el.getBoundingClientRect();
-      const top = parent.scrollTop + (elRect.top - parentRect.top) - NAV_H;
-      parent.scrollTo({ top, behavior: 'smooth' });
+      targetTop = parent.scrollTop + (elRect.top - parentRect.top) - NAV_H;
+      try {
+        parent.scrollTo({ top: targetTop, behavior: 'smooth' });
+      } catch (err) {
+        parent.scrollTop = targetTop;
+      }
     }
+
+    // Robustness fallback: some Chromium-based webviews (and embedded
+    // browsers) will not perform window.scrollTo or element.scrollTo reliably
+    // when called from the app. Start a short RAF-based loop that forces the
+    // scroller towards the target until it is reached or a timeout elapses.
+    const start = Date.now();
+    const timeoutMs = 1600;
+    let lastPos = scroller === window ? window.scrollY : (scroller as HTMLElement).scrollTop;
+
+    const step = () => {
+      const now = Date.now();
+      const curr = scroller === window ? window.scrollY : (scroller as HTMLElement).scrollTop;
+      // if we've reached the target or time's up, finish and release lock
+      if (Math.abs(curr - targetTop) <= 2 || now - start > timeoutMs) {
+        // ensure final position
+        if (scroller === window) window.scrollTo(0, targetTop);
+        else (scroller as HTMLElement).scrollTop = targetTop;
+        // release navigating lock earlier if possible
+        if (navTimerRef.current) { clearTimeout(navTimerRef.current); navTimerRef.current = null; }
+        navigatingRef.current = false;
+        setIsNavigating(false);
+        return;
+      }
+
+      // if position didn't change after an attempt, nudge it directly
+      if (curr === lastPos) {
+        if (scroller === window) window.scrollTo(0, targetTop);
+        else (scroller as HTMLElement).scrollTop = targetTop;
+      }
+      lastPos = curr;
+      requestAnimationFrame(step);
+    };
+
+    // keep the existing timeout guard as a safety net
+    if (navTimerRef.current) clearTimeout(navTimerRef.current);
+    navTimerRef.current = setTimeout(() => {
+      navigatingRef.current = false;
+      setIsNavigating(false);
+      navTimerRef.current = null;
+    }, timeoutMs + 200);
+
+    requestAnimationFrame(step);
+  }, []);
+
+  // Helper: compute the current closest section index at call time by
+  // measuring DOM positions. This avoids relying on possibly-stale
+  // `activeIdx` state when users press Up/Down rapidly or during
+  // programmatic navigation locks.
+  const getClosestSectionIndex = useCallback((): number => {
+    let bestIdx = 0;
+    let bestDist = Number.POSITIVE_INFINITY;
+    for (let i = 0; i < SECTION_IDS.length; i++) {
+      const el = document.getElementById(SECTION_IDS[i]);
+      if (!el) continue;
+      const rect = el.getBoundingClientRect();
+      const dist = Math.abs(rect.top - NAV_H);
+      if (dist < bestDist) { bestDist = dist; bestIdx = i; }
+    }
+    return bestIdx;
   }, []);
 
   const goUp = useCallback(() => {
-    // Use navigatingRef to guard so the check is always current.
-    if (activeIdx <= 0 || navigatingRef.current) return;
-    const next = activeIdx - 1;
+    if (navigatingRef.current) return;
+    const current = getClosestSectionIndex();
+    if (current <= 0) return;
+    const next = current - 1;
     scrollToId(SECTION_IDS[next], next);
-  }, [activeIdx, scrollToId]);
+  }, [getClosestSectionIndex, scrollToId]);
 
   const goDown = useCallback(() => {
-    // Use navigatingRef to guard so the check is always current.
-    if (activeIdx >= SECTION_IDS.length - 1 || navigatingRef.current) return;
-    const next = activeIdx + 1;
+    if (navigatingRef.current) return;
+    const current = getClosestSectionIndex();
+    if (current >= SECTION_IDS.length - 1) return;
+    const next = current + 1;
     scrollToId(SECTION_IDS[next], next);
-  }, [activeIdx, scrollToId]);
+  }, [getClosestSectionIndex, scrollToId]);
 
   // ── Zoom ─────────────────────────────────────────────────────────────────
   const applyZoom = (next: number) => {

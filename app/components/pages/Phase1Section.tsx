@@ -26,49 +26,60 @@ import Phase1ClusteringSummary from '@/app/components/phases/Phase1ClusteringSum
 const STEPS = [
   {
     num: '01',
-    title: 'Data Ingestion & Enrichment',
-    goal: 'Load and prepare the raw patent dataset.',
-    process:
-      'Load `g_patent.tsv`, attach CPC titles and abstract text as extra columns, and create a combined `text_with_cpc` field — so we have all the textual pieces required to build semantic features.',
-    output: 'A clean DataFrame with a `text_with_cpc` column containing the combined text.',
+    title: 'Data Ingestion & Corpus Construction',
+    framing: 'Construct a unified, CPC-augmented patent text corpus at scale.',
+    bullets: [
+      '• Load full granted patent dataset (~9.3M records)',
+      '• Merge external abstract dataset',
+      '• Integrate CPC classification tokens',
+      '• Construct `text_with_cpc` field',
+      '• Output: parquet-based analysis-ready corpus',
+    ],
   },
   {
     num: '02',
-    title: 'Feature Extraction (TF-IDF → SVD)',
-    goal: 'Convert patent text into compact numerical vectors that capture semantic similarity.',
-    process:
-      'Step 1 — TF-IDF Vectorisation: Each patent’s combined text (title + abstract + CPC codes) is ' +
-      'converted to a sparse 100,000-feature term-document matrix. ' +
-      'TF-IDF is chosen over transformer-based models (e.g. BERT/MPNet) for three reasons: ' +
-      '(1) Scale — at 9.3 M patents, transformer embeddings require GPU memory and days of ' +
-      'compute; TF-IDF runs on CPU in under an hour. ' +
-      '(2) Interpretability — TF-IDF weights map directly to vocabulary terms, which means the ' +
-      'top-term descriptors produced in the next step are fully traceable to the source text. ' +
-      '(3) Sufficient signal — patent language is highly domain-specific and consistent, so ' +
-      'bag-of-words representations already capture strong discriminative separability between ' +
-      'technology areas. ' +
-      'A custom patent stopword list supplements standard English stopwords because patent ' +
-      'documents contain structural legal phrases such as “comprising”, “plurality of”, and ' +
-      '“means for” that appear in nearly every patent and therefore carry no discriminative ' +
-      'technical meaning — a corpus vocabulary diagnostic identified these by IDF score and ' +
-      'document-frequency ratio (df > 40\u202f%). ' +
-      'Step 2 — Truncated SVD: The 100k-wide sparse matrix is then compressed to 200 dense ' +
-      'components via Truncated SVD, reducing noise and enabling efficient K-Means distance ' +
-      'computation at scale.',
+    title: 'Feature Representation (TF-IDF → SVD)',
+    framing: 'Transform raw patent text into compact semantic vectors suitable for large-scale learning.',
+    bullets: [
+      '• TF-IDF vectorisation (~100k vocabulary)',
+      '• Custom patent-domain stopword filtering',
+      '• Truncated SVD (200 dimensions)',
+      '• Dimensionality reduction for stability and scalability',
+      '• Optimised for high-volume corpus processing',
+    ],
   },
   {
     num: '03',
-    title: 'Clustering',
-    goal: 'Group similar patents together.',
-    process:
-      'We run MiniBatchKMeans (K=200) on the SVD features, efficiently partitioning ~9.3M patents into 200 topic clusters based on semantic similarity.',
+    title: 'Scalable Clustering',
+    framing: 'Partition patents into coherent technology domains using unsupervised learning.',
+    bullets: [
+      '• MiniBatchKMeans clustering (K = 200)',
+      '• Input: 200-dimensional SVD embeddings',
+      '• Designed for large-scale streaming conditions',
+      '• Stable under high-volume corpus constraints',
+    ],
   },
   {
     num: '04',
-    title: 'Semantic Labeling (Interpretation)',
-    goal: 'Give human-readable names to mathematical clusters.',
-    process:
-      'We extract up to 15 distinctive keywords per cluster using a local TF-IDF with standard English stopwords plus a project-specific custom list. For semantic labels, we send those keywords along with sample titles and CPC descriptions to Gemini 2.5 Flash to generate descriptive technical names (e.g., "Semiconductor Device Fabrication").',
+    title: 'Post-Hoc Semantic Interpretation',
+    framing: 'Assign human-readable structure without influencing cluster formation.',
+    bullets: [
+      '• Extract top cluster TF-IDF terms',
+      '• Sample representative titles and CPC descriptors',
+      '• Generate interpretive summaries using Gemini 2.5 Flash',
+      '• LLM used strictly post-clustering (no structural influence)',
+    ],
+  },
+  {
+    num: '05',
+    title: 'Cluster Growth Trajectory Construction',
+    framing: 'Map temporal evolution of each technology cluster.',
+    bullets: [
+      '• Aggregate patents by grant year within cluster',
+      '• Construct longitudinal growth series',
+      '• Enable downstream survival and sustained-growth modelling',
+      '• Export cluster-level time-series datasets',
+    ],
   },
 ] as const;
 
@@ -109,31 +120,23 @@ export default async function Phase1Section() {
     { value: coverageDisplay, label: coverageLabel },
   ];
   return (
-    <section id="phase1" style={{ background: '#000000' }}>
+    <>
+      <section id="phase1" style={{ background: '#000000' }}>
       {/* ── HERO PANEL ── */}
-      <div
-        style={{
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          justifyContent: 'center',
-          padding: '48px 24px 24px',
-          textAlign: 'center',
-          position: 'relative',
-          minHeight: '100vh',
-        }}
-      >
-        {/* Background tint */}
         <div
-          aria-hidden="true"
           style={{
-            position: 'absolute',
-            inset: 0,
-            background:
-              'radial-gradient(ellipse 70% 50% at 50% 100%, rgba(48,209,88,0.07) 0%, transparent 70%)',
-            pointerEvents: 'none',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '48px 24px 24px',
+            textAlign: 'center',
+            position: 'relative',
+            minHeight: '100vh',
           }}
-        />
+        >
+          {/* Background tint */}
+          <div aria-hidden="true" style={{ position: 'absolute', inset: 0, background: 'radial-gradient(ellipse 70% 50% at 50% 100%, rgba(48,209,88,0.07) 0%, transparent 70%)', pointerEvents: 'none' }} />
 
         <div style={{ position: 'relative', zIndex: 10, maxWidth: '1200px' }}>
           {/* Phase badge */}
@@ -228,9 +231,11 @@ export default async function Phase1Section() {
         </div>
       </div>
 
+      </section>
+
       {/* ── METHODOLOGY STEPS ── */}
-      <div style={{ background: '#1d1d1f', padding: '48px 24px', minHeight: 'calc(100vh - 52px)', display: 'flex', alignItems: 'center' }}>
-        <div style={{ maxWidth: '1200px', margin: '0 auto', width: '100%' }}>
+      <section id="phase1-methodology" style={{ background: '#1d1d1f', padding: '48px 24px', minHeight: 'calc(100vh - 52px)', display: 'flex', alignItems: 'center' }}>
+        <div className="max-w-[1600px] mx-auto w-full">
           <p
             style={{
               fontSize: '11px',
@@ -243,77 +248,36 @@ export default async function Phase1Section() {
           >
             Methodology
           </p>
-          <h3
-            style={{
-              fontSize: 'clamp(1.8rem, 4vw, 2.5rem)',
-              fontWeight: 600,
-              letterSpacing: '-0.02em',
-              color: '#f5f5f7',
-              textAlign: 'center',
-              marginBottom: '48px',
-            }}
-          >
-            Four steps. No labels.
+          <h3 style={{ fontSize: '1.5rem', fontWeight: 600, color: '#f5f5f7', textAlign: 'center', marginBottom: '4px' }}>
+            Structural Technology Mapping Pipeline
           </h3>
+          <p style={{ fontSize: '0.875rem', color: '#9ca3af', textAlign: 'center', marginTop: '8px', marginBottom: '40px', letterSpacing: '0.08em' }}>
+            Large-scale patent clustering and growth mapping.
+          </p>
 
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
-              gap: '16px',
-            }}
-          >
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-6 items-start">
             {STEPS.map((step) => (
               <div
                 key={step.num}
-                style={{
-                  background: '#2c2c2e',
-                  border: '1px solid #3a3a3c',
-                  borderRadius: '16px',
-                  padding: '28px',
-                }}
+                className="bg-[#2c2c2e] border border-[#3a3a3c] rounded-[16px] p-6 min-h-[260px] w-full flex flex-col h-full"
               >
-                <div style={{ minHeight: '68px', marginBottom: '8px', display: 'flex', flexDirection: 'column', justifyContent: 'flex-start' }}>
-                  <p
-                    style={{
-                      fontSize: '12px',
-                      fontWeight: 700,
-                      color: '#30d158',
-                      letterSpacing: '0.12em',
-                      marginBottom: '6px',
-                    }}
-                  >
-                    {step.num}
-                  </p>
-                  <h4
-                    style={{
-                      fontSize: '16px',
-                      fontWeight: 700,
-                      color: '#f5f5f7',
-                      margin: 0,
-                      lineHeight: 1.2,
-                    }}
-                  >
-                    {step.title}
-                  </h4>
-                </div>
-                <div style={{ marginBottom: 8 }}>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', marginBottom: '10px', minHeight: '64px' }}>
-                    <div style={{ fontSize: '12px', letterSpacing: '0.12em', textTransform: 'uppercase', color: '#30d158', fontWeight: 700 }}>
-                      Goal
-                    </div>
-                    <div style={{ fontSize: '14px', color: '#a1a1a6', lineHeight: 1.6 }}>{step.goal}</div>
-                  </div>
-
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                    <div style={{ fontSize: '12px', letterSpacing: '0.12em', textTransform: 'uppercase', color: '#f5f5f7', fontWeight: 700 }}>
-                      Process
-                    </div>
-                    <div style={{ fontSize: '14px', color: '#a1a1a6', lineHeight: 1.6 }}>{step.process}</div>
-                  </div>
+                <div className="flex flex-col h-[12rem]">
+                  <p style={{ fontSize: '12px', fontWeight: 700, color: '#30d158', letterSpacing: '0.12em', marginBottom: '6px' }}>{step.num}</p>
+                  <h4 className="min-h-[3.5rem]" style={{ fontSize: '1.125rem', fontWeight: 600, color: '#f5f5f7', margin: 0 }}>{step.title}</h4>
+                  <p style={{ fontSize: '0.95rem', color: '#d1d5db', marginTop: '8px', marginBottom: '12px' }}>{step.framing}</p>
                 </div>
 
-                {/* Output paragraph removed as requested */}
+                <div className="mt-0">
+                  <div className="mb-3 flex items-center gap-3">
+                    <span className="text-xs font-medium text-neutral-400 whitespace-nowrap">Process</span>
+                    <div className="h-px flex-1 bg-white/15" />
+                  </div>
+                  <ul style={{ margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                    {step.bullets.map((b) => (
+                      <li key={b} style={{ fontSize: '0.9375rem', color: '#9ca3af' }}>{b}</li>
+                    ))}
+                  </ul>
+                </div>
               </div>
             ))}
           </div>
@@ -348,29 +312,30 @@ export default async function Phase1Section() {
                   { label: 'Custom stopwords', value: 'Patent corpus vocab diagnostic' },
                   { label: 'Labeling', value: 'Gemini 2.5 Flash' },
                   { label: 'Random seed', value: '42' },
+                  { label: 'Growth Series', value: 'cluster-year aggregation enabled' },
                 ] as const
               ).map(({ label, value }) => (
                 <span
                   key={label}
                   style={{
-                    background: 'rgba(41,151,255,0.07)',
-                    border: '1px solid rgba(41,151,255,0.18)',
-                    borderRadius: '10px',
-                    padding: '7px 14px',
-                    fontSize: '0.8125rem',
-                    color: '#a1a1a6',
+                    background: '#111827',
+                    border: '1px solid #374151',
+                    borderRadius: '999px',
+                    padding: '6px 12px',
+                    fontSize: '12px',
+                    color: '#d1d5db',
                     whiteSpace: 'nowrap',
                   }}
                 >
-                  <span style={{ color: '#f5f5f7', fontWeight: 600 }}>{label}</span>
-                  <span style={{ margin: '0 6px', color: '#3a3a3c' }}>·</span>
-                  {value}
+                  <span style={{ fontSize: '12px', fontWeight: 600, color: '#d1d5db' }}>{label}</span>
+                  <span style={{ margin: '0 8px', color: '#374151' }}>·</span>
+                  <span style={{ color: '#9ca3af' }}>{value}</span>
                 </span>
               ))}
             </div>
           </div>
         </div>
-      </div>
+      </section>
 
       {/* Output files section removed per request */}
 
@@ -378,11 +343,11 @@ export default async function Phase1Section() {
 
       {/* ── LIVE CLUSTERING RESULTS ── */}
       {result.success && (
-        <div style={{ background: '#000000', padding: '48px 24px', minHeight: 'calc(100vh - 52px)' }}>
+        <section id="phase1-analysis" style={{ background: '#000000', padding: '48px 24px', minHeight: 'calc(100vh - 52px)' }}>
           <div style={{ maxWidth: '1200px', margin: '0 auto', width: '100%' }}>
             <Phase1ClusteringSummary summary={result.data} showLegend={false} />
           </div>
-        </div>
+        </section>
       )}
 
       {/* ── TEMPORAL CLUSTER EVOLUTION CHART ── */}
@@ -484,6 +449,6 @@ export default async function Phase1Section() {
       )}
 
       {/* SectionNav removed */}
-    </section>
+    </>
   );
 }

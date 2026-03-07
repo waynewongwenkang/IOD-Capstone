@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import React, { useMemo, useState } from 'react';
 import type { Phase1Summary } from '@/types';
@@ -6,6 +6,7 @@ import dynamic from 'next/dynamic';
 const ShadcnDashboardChart = dynamic(() => import('./ShadcnDashboardChart.client'), { ssr: false });
 const Top10ClustersChart = dynamic(() => import('./Top10ClustersChart.client'), { ssr: false });
 const ClusterHistogram = dynamic(() => import('./ClusterHistogram.client'), { ssr: false });
+const ClusterDrilldown = dynamic(() => import('./ClusterDrilldown.client'), { ssr: false });
 
 interface Props {
   summary: Phase1Summary;
@@ -42,6 +43,11 @@ export default function ShadcnDashboardBlock({ summary }: Props) {
   const [selectedIds, setSelectedIds] = useState<number[]>(() => clusters.slice(0, 5).map((c: any) => c.clusterId));
   const [yearFrom, setYearFrom] = useState<number>(startYear);
   const [yearTo, setYearTo] = useState<number>(endYear);
+
+  // Drilldown state — cluster + optional year selected by interaction
+  const topClusterId = clusters.length > 0 ? (clusters[0].clusterId as number) : null;
+  const [selectedClusterId, setSelectedClusterId] = useState<number | null>(topClusterId);
+  const [selectedYear, setSelectedYear] = useState<number | null>(null);
 
   // Persist selected clusters and color mapping in localStorage for stable UX
   const STORAGE_KEY = 'dashboard:phase1';
@@ -116,6 +122,27 @@ export default function ShadcnDashboardBlock({ summary }: Props) {
   const selectedClusters = useMemo(() => {
     return clusters.filter((c: any) => selectedIds.includes(c.clusterId));
   }, [clusters, selectedIds]);
+
+  // Total patents per year across ALL clusters — used for share computation in tooltip
+  const yearTotals = useMemo<Record<string, number>>(() => {
+    const map: Record<string, number> = {};
+    for (const c of clusters) {
+      for (const pt of (c.growthSeries ?? [])) {
+        const k = String(pt.year);
+        map[k] = (map[k] ?? 0) + (Number(pt.count) || 0);
+      }
+    }
+    return map;
+  }, [clusters]);
+
+  // Convenient lookup: clusterId → cluster (for drilldown label + topTerms)
+  const clusterById = useMemo(() => {
+    const m = new Map<number, any>();
+    for (const c of clusters) m.set(c.clusterId as number, c);
+    return m;
+  }, [clusters]);
+
+  const selectedClusterInfo = selectedClusterId !== null ? clusterById.get(selectedClusterId) : null;
 
   // Build data for Recharts: array of { year, c<ID>: value, ... }
   const chartData = useMemo(() => {
@@ -292,7 +319,7 @@ export default function ShadcnDashboardBlock({ summary }: Props) {
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
-          <div ref={chartCardRef} className="lg:col-span-3 bg-[#1d1d1f] border border-[#3a3a3c] rounded-xl p-4">
+          <div ref={chartCardRef} className="lg:col-span-2 bg-[#1d1d1f] border border-[#3a3a3c] rounded-xl p-4">
             <div className="flex items-center justify-between mb-3">
               <div className="text-xs text-[#A1A1A6] uppercase tracking-wider">Top cluster growth</div>
               <div className="text-xs text-[#a1a1a6]">{formatYearRange(yearFrom, yearTo)}</div>
@@ -300,8 +327,35 @@ export default function ShadcnDashboardBlock({ summary }: Props) {
 
             <div>
               {/* Dynamically loaded client-only chart */}
-              <ShadcnDashboardChart data={chartData.data} selectedClusters={selectedClusters} colors={COLORS} onToggleCluster={(id: number) => toggleSelect(id)} />
+              <ShadcnDashboardChart
+                data={chartData.data}
+                selectedClusters={selectedClusters}
+                colors={COLORS}
+                onToggleCluster={(id: number) => toggleSelect(id)}
+                yearTotals={yearTotals}
+                selectedClusterId={selectedClusterId}
+                onClusterSelect={(cid: number, yr?: number) => {
+                  setSelectedClusterId(cid);
+                  if (yr !== undefined) setSelectedYear(yr);
+                }}
+                onYearSelect={(yr) => setSelectedYear(Number(yr))}
+                selectedYear={selectedYear ?? undefined}
+              />
             </div>
+          </div>
+
+          {/* Top clusters bar chart — click a bar to select a cluster */}
+          <div className="lg:col-span-1 bg-[#1d1d1f] border border-[#3a3a3c] rounded-xl p-4">
+            <div className="text-xs text-[#A1A1A6] uppercase tracking-wider mb-3">By total patents</div>
+            <Top10ClustersChart
+              clusters={clusters}
+              maxItems={7}
+              selectedClusterId={selectedClusterId}
+              onBarClick={(cid: number) => {
+                setSelectedClusterId(cid);
+                setSelectedYear(null);
+              }}
+            />
           </div>
 
           <aside className="bg-[#1d1d1f] border border-[#3a3a3c] rounded-xl p-4">
@@ -378,6 +432,15 @@ export default function ShadcnDashboardBlock({ summary }: Props) {
           </aside>
         </div>
       </div>
+
+        {/* ── Drilldown panel ── */}
+        <ClusterDrilldown
+          clusterId={selectedClusterId}
+          year={selectedYear}
+          clusterName={selectedClusterInfo?.clusterName ?? `Cluster ${selectedClusterId}`}
+          topTerms={selectedClusterInfo?.topTerms ?? []}
+          onClearYear={() => setSelectedYear(null)}
+        />
         </>
       )}
 
@@ -385,11 +448,26 @@ export default function ShadcnDashboardBlock({ summary }: Props) {
       {activeTab === 'top10' && (
         <div style={{ minHeight: tabsMinHeight }}>
           <div className="mb-4">
-            <p className="text-sm text-[#A1A1A6]">Top 10 technology clusters ranked by total patent count.</p>
+            <p className="text-sm text-[#A1A1A6]">Top 10 technology clusters ranked by total patent count. Click a bar to drill down.</p>
           </div>
           <div className="bg-[#1d1d1f] border border-[#3a3a3c] rounded-xl p-4">
-            <Top10ClustersChart clusters={clusters} />
+            <Top10ClustersChart
+              clusters={clusters}
+              selectedClusterId={selectedClusterId}
+              onBarClick={(cid: number) => {
+                setSelectedClusterId(cid);
+                setSelectedYear(null);
+                // Switch to overview to show the drilldown panel
+              }}
+            />
           </div>
+          <ClusterDrilldown
+            clusterId={selectedClusterId}
+            year={selectedYear}
+            clusterName={selectedClusterInfo?.clusterName ?? `Cluster ${selectedClusterId}`}
+            topTerms={selectedClusterInfo?.topTerms ?? []}
+            onClearYear={() => setSelectedYear(null)}
+          />
         </div>
       )}
       {activeTab === 'histogram' && (

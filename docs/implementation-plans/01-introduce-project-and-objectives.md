@@ -188,8 +188,8 @@ The `IntroSection` component covers the full Introduction anchor and is structur
 │    padding 36px 40px, maxWidth 720px                        │
 │  • Three body paragraphs — #a1a1a6                          │
 │  • Model Principles subsection (four pills, flexWrap: wrap):│
-│    Pattern-based · Probabilistic ·                          │
-│    Early-stage signals · Designed for interpretation        │
+│    Easy to understand · Based on early-stage trends ·       │
+│    Validated by tests · Score-based evaluation              │
 │    pills: border #3a3a3c, radius 980px, padding 6px 16px    │
 ├─────────────────────────────────────────────────────────────┤
 │  DATASET (id="dataset")                                      │
@@ -268,7 +268,7 @@ occupies one full viewport (hero = 100vh, others = calc(100vh-52px)).
 - Section title: **"Interpretable. Not predictive."** (`clamp(2rem, 5vw, 3rem)`, weight 600)
 - Three body paragraphs: objective framing, scope disclaimer, and comparative indicators note
 - **Model Principles subsection** (four pill spans, `border: 1px solid #3a3a3c`, `border-radius: 980px`):
-  `Pattern-based, not predictive` · `Probabilistic, not deterministic` · `Early-stage signals focused` · `Designed for interpretation`
+  `Easy to understand` · `Based on early-stage trends` · `Validated by tests` · `Score-based evaluation`
 
 ### Dataset Section
 - Background: `#000000`; `min-height: auto`.

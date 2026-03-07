@@ -47,16 +47,30 @@ Early-stage citation intensity (within a fixed post-publication window) is posit
 
 ## Tech Stack
 
-| Layer | Technology | Notes |
-|-------|-----------|-------|
-| **Frontend/API** | Next.js 14 (App Router) | Server + Client Components |
-| **Language** | TypeScript 5.3 | Strict mode |
-| **Styling** | TailwindCSS 3.4 | Apple AirPods Max design reference |
-| **Data Pipeline** | Python 3.10+, pandas, pyarrow | Phase 1–3 notebooks |
-| **Live Parquet Query** | DuckDB (Node) | `GET /api/phase*/summary?live=1` |
-| **Validation** | Zod 3.22 | |
-| **Logging** | Pino 8 | |
-| **Testing** | Jest 29.7 | |
+Python (Colab — Prototyping & Modelling)
+• pandas — data manipulation
+• numpy — numerical computation
+• scikit-learn — clustering & modelling (TF‑IDF vectorization, MiniBatchKMeans, TruncatedSVD, PCA)
+• scipy — scientific & statistical routines
+• statsmodels — statistical modelling and tests
+• matplotlib — plotting
+• seaborn — plotting & visualisation
+• sentence_transformers — embeddings
+• hdbscan — density-based clustering
+• joblib — model persistence
+• tqdm — progress bars
+
+API Layer (Next.js)
+• TypeScript — typed API routes
+• JSON — API responses consumed by the UI
+
+UI Layer (Next.js / React)
+• React — component-based interface
+• Tailwind CSS — styling
+• Framer Motion — subtle animations
+
+Notes
+- The notebooks and Colab prototypes contain the primary Python analysis and modelling code. The application serves precomputed summaries to the UI.
 
 ---
 

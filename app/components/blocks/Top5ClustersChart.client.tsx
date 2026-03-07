@@ -27,6 +27,8 @@ interface ClusterRow {
 interface Props {
   clusters: any[];
   selectedYear?: number | string;
+  /** Called when a bar is clicked — notifies parent of the selected clusterId */
+  onBarClick?: (clusterId: number) => void;
 }
 
 const COLORS = [
@@ -43,7 +45,7 @@ function formatPatents(value: number): string {
   return String(value);
 }
 
-export default function Top5ClustersChart({ clusters, selectedYear }: Props) {
+export default function Top5ClustersChart({ clusters, selectedYear, onBarClick }: Props) {
   // Build top5 rows and, if selectedYear provided, include percent-of-year labels
   const sortedClusters = [...clusters].sort((a, b) => b.totalPatents - a.totalPatents).slice(0, 5);
   // totalForYear intentionally omitted — percent is computed per-cluster against its lifetime total
@@ -89,7 +91,7 @@ export default function Top5ClustersChart({ clusters, selectedYear }: Props) {
     });
   }
 
-  const top5: (ClusterRow & { percentLabel?: string; active?: number; inactive?: number })[] = sortedClusters.map((c: any, i: number) => {
+  const top5: (ClusterRow & { clusterId: number; percentLabel?: string; active?: number; inactive?: number })[] = sortedClusters.map((c: any, i: number) => {
     const name = String(c.clusterName);
     const patents = Number(c.totalPatents ?? 0);
     const color = COLORS[i % COLORS.length];
@@ -100,7 +102,7 @@ export default function Top5ClustersChart({ clusters, selectedYear }: Props) {
     const percentLabel = selectedYear !== undefined ? pctLabel : patents.toLocaleString();
     const active = selectedYear !== undefined ? (numeratorByName[name] ?? 0) : patents; // when no selection, active == full bar
     const inactive = Math.max(0, patents - active);
-    return { name, patents, color, percentLabel, active, inactive };
+    return { name, patents, color, clusterId: Number(c.clusterId ?? 0), percentLabel, active, inactive };
   });
 
   const maxLabelLen = top5.reduce((m, t) => Math.max(m, (t.name || '').length), 0);
@@ -109,7 +111,16 @@ export default function Top5ClustersChart({ clusters, selectedYear }: Props) {
   return (
     <div style={{ width: '100%', height: 380 }}>
       <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={top5} layout="vertical" margin={{ top: 4, right: 48, left: 8, bottom: 4 }}>
+        <BarChart
+          data={top5}
+          layout="vertical"
+          margin={{ top: 4, right: 48, left: 8, bottom: 4 }}
+          style={{ cursor: onBarClick ? 'pointer' : 'default' }}
+          onClick={(chartData: any) => {
+            const clusterId = chartData?.activePayload?.[0]?.payload?.clusterId;
+            if (clusterId !== undefined && onBarClick) onBarClick(Number(clusterId));
+          }}
+        >
           <XAxis
             type="number"
             tick={{ fill: '#A1A1A6', fontSize: 11 }}

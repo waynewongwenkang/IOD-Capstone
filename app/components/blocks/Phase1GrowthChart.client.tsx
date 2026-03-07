@@ -31,9 +31,13 @@ interface Props {
   selectedClusters: any[];
   colors: string[];
   onToggleCluster?: (id: number) => void;
+  /** Called when a legend pill or line is clicked — selects that cluster for drilldown */
+  onClusterSelect?: (clusterId: number) => void;
   showLegend?: boolean;
   onYearSelect?: (year: string | number) => void;
   selectedYear?: string | number;
+  /** Year → total-all-clusters count, used in tooltip share calculation */
+  yearTotals?: Record<number, number>;
 }
 
 function valueFormatter(value: number) {
@@ -51,9 +55,11 @@ export default function Phase1GrowthChart({
   selectedClusters,
   colors,
   onToggleCluster,
+  onClusterSelect,
   showLegend = true,
   onYearSelect,
   selectedYear,
+  yearTotals,
 }: Props) {
   return (
     <div style={{ height: 380, position: 'relative' }} className="w-full">
@@ -63,7 +69,16 @@ export default function Phase1GrowthChart({
           margin={{ top: 10, right: 20, left: 0, bottom: 0 }}
           onClick={(e: any) => {
             const label = e?.activeLabel;
-            if (label !== undefined && label !== null) onYearSelect && onYearSelect(label);
+            if (label !== undefined && label !== null) {
+              // Set the selected year
+              onYearSelect && onYearSelect(label);
+              // Also select the top-hovered cluster from the active payload
+              const firstKey = (e?.activePayload?.[0]?.dataKey as string | undefined);
+              if (firstKey?.startsWith('c') && onClusterSelect) {
+                const cid = parseInt(firstKey.slice(1), 10);
+                if (!isNaN(cid)) onClusterSelect(cid);
+              }
+            }
           }}
         >
           <CartesianGrid stroke="#262626" strokeDasharray="3 3" />
@@ -85,6 +100,17 @@ export default function Phase1GrowthChart({
                   }}
                 >
                   <div style={{ color: '#A1A1A6', marginBottom: 6 }}>{label}</div>
+                  {/* Year-wide total row */}
+                  {(() => {
+                    const yr = Number(label);
+                    const yt = yearTotals?.[yr];
+                    if (!yt) return null;
+                    return (
+                      <div style={{ fontSize: 11, color: '#6e6e73', marginBottom: 6, borderBottom: '1px solid #3a3a3c', paddingBottom: 6 }}>
+                        All clusters · <span style={{ color: '#A1A1A6', fontVariantNumeric: 'tabular-nums' }}>{yt.toLocaleString()}</span> patents
+                      </div>
+                    );
+                  })()}
                   {payload.map((p: any) => {
                     const dataKey: string = p.dataKey;
                     const clusterIndex = selectedClusters.findIndex(
@@ -98,29 +124,27 @@ export default function Phase1GrowthChart({
                     const dataIndex = data.findIndex(
                       (d: any) => String(d.year) === String(label)
                     );
-                    const cumulative =
-                      dataIndex >= 0
-                        ? data
-                            .slice(0, dataIndex + 1)
-                            .reduce((s: number, dd: any) => s + (Number(dd[dataKey]) || 0), 0)
-                        : Number(p.value || 0);
                     const current = Number(p.value || 0);
                     const prev =
                       dataIndex > 0 ? Number(data[dataIndex - 1]?.[dataKey] ?? 0) : 0;
-                    let deltaPct = 0;
+                    const yoyAbs = current - prev;
+                    let yoyPct = 0;
                     if (prev === 0) {
-                      deltaPct = current === 0 ? 0 : 100;
+                      yoyPct = current === 0 ? 0 : 100;
                     } else {
-                      deltaPct = ((current - prev) / prev) * 100;
+                      yoyPct = ((current - prev) / prev) * 100;
                     }
                     const deltaColor =
-                      deltaPct > 0 ? '#30d158' : deltaPct < 0 ? '#ff453a' : '#A1A1A6';
-                    const deltaArrow = deltaPct > 0 ? '▲' : deltaPct < 0 ? '▼' : '';
+                      yoyAbs > 0 ? '#30d158' : yoyAbs < 0 ? '#ff453a' : '#A1A1A6';
+                    const deltaArrow = yoyAbs > 0 ? '▲' : yoyAbs < 0 ? '▼' : '';
+                    const yr = Number(label);
+                    const totalAll = yearTotals?.[yr] ?? 0;
+                    const share = totalAll > 0 ? (current / totalAll) * 100 : null;
 
                     return (
                       <div
                         key={dataKey}
-                        style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}
+                        style={{ display: 'flex', alignItems: 'flex-start', gap: 8, marginBottom: 6 }}
                       >
                         <span
                           aria-hidden
@@ -131,39 +155,24 @@ export default function Phase1GrowthChart({
                             background: swatch,
                             borderRadius: 3,
                             flex: '0 0 12px',
+                            marginTop: 2,
                           }}
                         />
-                        <div style={{ display: 'flex', flexDirection: 'column' }}>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
                           <span style={{ color: '#F5F5F7', fontSize: 12 }}>{p.name}</span>
                           <div style={{ display: 'flex', gap: 8, alignItems: 'baseline' }}>
-                            <span
-                              style={{
-                                color: swatch,
-                                fontSize: 12,
-                                fontVariantNumeric: 'tabular-nums',
-                              }}
-                            >
+                            <span style={{ color: swatch, fontSize: 12, fontVariantNumeric: 'tabular-nums' }}>
                               {valueFormatter(current)}
                             </span>
-                            <span
-                              style={{
-                                color: deltaColor,
-                                fontSize: 11,
-                                fontVariantNumeric: 'tabular-nums',
-                              }}
-                            >
-                              {deltaArrow} {Math.abs(deltaPct).toFixed(1)}%
+                            <span style={{ color: deltaColor, fontSize: 11, fontVariantNumeric: 'tabular-nums' }}>
+                              {deltaArrow} {yoyAbs >= 0 ? '+' : ''}{yoyAbs.toLocaleString()} ({Math.abs(yoyPct).toFixed(1)}% YoY)
                             </span>
                           </div>
-                          <span
-                            style={{
-                              color: '#A1A1A6',
-                              fontSize: 11,
-                              fontVariantNumeric: 'tabular-nums',
-                            }}
-                          >
-                            Total: {valueFormatter(cumulative)}
-                          </span>
+                          {share !== null && (
+                            <span style={{ color: '#6e6e73', fontSize: 11, fontVariantNumeric: 'tabular-nums' }}>
+                              {share.toFixed(1)}% share this year
+                            </span>
+                          )}
                         </div>
                       </div>
                     );
@@ -219,7 +228,10 @@ export default function Phase1GrowthChart({
             <div key={`legend-${c.clusterId}`} role="listitem">
               <button
                 type="button"
-                onClick={() => onToggleCluster && onToggleCluster(c.clusterId)}
+                onClick={() => {
+                  onClusterSelect && onClusterSelect(c.clusterId);
+                  onToggleCluster && onToggleCluster(c.clusterId);
+                }}
                 aria-pressed={true}
                 className="flex items-center gap-2 px-2 py-1 rounded"
                 style={{ border: '1px solid rgba(255,255,255,0.04)' }}

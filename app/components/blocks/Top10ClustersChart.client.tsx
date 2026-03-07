@@ -25,6 +25,12 @@ interface ClusterRow {
 
 interface Props {
   clusters: any[];
+  /** Maximum number of clusters to display (default: 10) */
+  maxItems?: number;
+  /** Currently selected cluster ID — highlighted in the chart */
+  selectedClusterId?: number | null;
+  /** Called when a bar is clicked */
+  onBarClick?: (clusterId: number) => void;
 }
 
 const COLORS = [
@@ -48,14 +54,15 @@ function formatPatents(value: number): string {
   return String(value);
 }
 
-export default function Top10ClustersChart({ clusters }: Props) {
-  const top10: ClusterRow[] = [...clusters]
+export default function Top10ClustersChart({ clusters, maxItems = 10, selectedClusterId, onBarClick }: Props) {
+  const top10: Array<ClusterRow & { clusterId: number }> = [...clusters]
     .sort((a, b) => b.totalPatents - a.totalPatents)
-    .slice(0, 10)
+    .slice(0, maxItems)
     .map((c, i) => ({
       name: String(c.clusterName),
       patents: c.totalPatents,
       color: COLORS[i % COLORS.length],
+      clusterId: c.clusterId as number,
     }));
 
   // Estimate Y axis width from longest label (approx 8px per character at this font size)
@@ -70,6 +77,10 @@ export default function Top10ClustersChart({ clusters }: Props) {
           data={top10}
           layout="vertical"
           margin={{ top: 4, right: 48, left: 8, bottom: 4 }}
+          onClick={(e: any) => {
+            const cid = e?.activePayload?.[0]?.payload?.clusterId;
+            if (typeof cid === 'number' && onBarClick) onBarClick(cid);
+          }}
         >
           <XAxis
             type="number"
@@ -100,9 +111,15 @@ export default function Top10ClustersChart({ clusters }: Props) {
             wrapperStyle={{ color: '#F5F5F7' }}
             formatter={(value: number) => [value.toLocaleString(), 'Patents']}
           />
-          <Bar dataKey="patents" radius={[0, 4, 4, 0]}>
+          <Bar dataKey="patents" radius={[0, 4, 4, 0]} cursor={onBarClick ? 'pointer' : 'default'}>
             {top10.map((entry, index) => (
-              <Cell key={`cell-${index}`} fill={entry.color} />
+              <Cell
+                key={`cell-${index}`}
+                fill={selectedClusterId !== undefined && selectedClusterId !== null
+                  ? entry.clusterId === selectedClusterId ? '#2997ff' : '#2c2c2e'
+                  : entry.color
+                }
+              />
             ))}
           </Bar>
         </BarChart>

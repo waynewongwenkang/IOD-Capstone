@@ -9,6 +9,20 @@ jest.mock('../../app/components/blocks/ShadcnDashboardChart.client', () => {
   };
 });
 
+// Mock the bar chart to avoid Recharts in test environment
+jest.mock('../../app/components/blocks/Top10ClustersChart.client', () => {
+  return function DummyBarChart() {
+    return <div data-testid="bar-chart">bar-chart</div>;
+  };
+});
+
+// Mock the drilldown panel to avoid fetch() calls during unit tests
+jest.mock('../../app/components/blocks/ClusterDrilldown.client', () => {
+  return function DummyDrilldown() {
+    return <div data-testid="drilldown">drilldown</div>;
+  };
+});
+
 import ShadcnDashboardBlock from '../../app/components/blocks/ShadcnDashboardBlock';
 
 const sampleSummary = {
@@ -38,7 +52,7 @@ describe('ShadcnDashboardBlock', () => {
 
     expect(screen.getAllByText('Clusters').length).toBeGreaterThan(0);
     expect(screen.getByText('1')).toBeInTheDocument();
-    expect(screen.getByText(/Patents/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/Patents/i).length).toBeGreaterThan(0);
     expect(screen.getAllByText('10').length).toBeGreaterThan(0);
   });
 

@@ -212,3 +212,42 @@ section[id^="problem"] {
   flex-direction: column;
   justify-content: center;
 }
+
+/* Make SVG text labels more visible on dark backgrounds (used by charts/figures) */
+svg text, svg tspan, svg textPath {
+  fill: #FFFFFF !important; /* white for maximum contrast on dark backgrounds */
+  color: #FFFFFF !important;
+  fill-opacity: 1 !important;
+  opacity: 1 !important;
+  /* add a subtle dark stroke and drop shadow to lift text off near-black backgrounds */
+  stroke: rgba(0,0,0,0.65);
+  stroke-width: 0.9px;
+  paint-order: stroke;
+  font-weight: 700;
+  filter: drop-shadow(0 2px 4px rgba(0,0,0,0.85));
+}
+
+/* Recharts / SVG chart grid and axis styling: increase contrast and legibility */
+.recharts-surface .recharts-cartesian-grid line,
+.recharts-surface .recharts-cartesian-axis line,
+.recharts-surface .recharts-cartesian-axis .recharts-cartesian-axis-tick line,
+.recharts-surface line.grid-line {
+  stroke: rgba(255,255,255,0.10) !important; /* subtle but visible */
+  stroke-width: 1 !important;
+  stroke-dasharray: 2 4 !important; /* light dashed grid */
+  shape-rendering: crispEdges !important;
+  opacity: 1 !important;
+}
+
+/* Slightly stronger grid on hover to aid reading */
+.recharts-surface:hover .recharts-cartesian-grid line {
+  stroke: rgba(255,255,255,0.18) !important;
+}
+
+/* Axis tick labels — ensure readable and slightly muted compared to primary text */
+.recharts-surface .recharts-cartesian-axis .recharts-cartesian-axis-tick text,
+.recharts-surface .recharts-xAxis text,
+.recharts-surface .recharts-yAxis text {
+  fill: #F5F5F7 !important; /* off-white for better visual hierarchy */
+  font-weight: 600 !important;
+}

@@ -9,6 +9,20 @@ jest.mock('../../app/components/blocks/ShadcnDashboardChart.client', () => {
   };
 });
 
+// Mock the bar chart to avoid Recharts in tests
+jest.mock('../../app/components/blocks/Top10ClustersChart.client', () => {
+  return function DummyBarChart() {
+    return <div data-testid="bar-chart">bar-chart</div>;
+  };
+});
+
+// Mock the drilldown panel to avoid fetch() in integration tests
+jest.mock('../../app/components/blocks/ClusterDrilldown.client', () => {
+  return function DummyDrilldown() {
+    return <div data-testid="drilldown">drilldown</div>;
+  };
+});
+
 import ShadcnDashboardBlock from '../../app/components/blocks/ShadcnDashboardBlock';
 
 const sampleSummary = {

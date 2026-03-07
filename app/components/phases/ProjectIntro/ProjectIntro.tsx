@@ -16,6 +16,7 @@
 import React from 'react';
 import HeroHeading from './HeroHeading';
 // HypothesesBlock moved to Phase 2 section per layout change
+import HypothesesBlock from './HypothesesBlock';
 import ObjectiveStatement from './ObjectiveStatement';
 import PhaseSequence from './PhaseSequence';
 import ProjectTimeline from './ProjectTimeline';
@@ -66,7 +67,12 @@ export default function ProjectIntro() {
         </div>
       </section>
 
-      {/* ─── HYPOTHESES removed from intro — displayed in Phase 2 now ─── */}
+      {/* ─── HYPOTHESES — render H1/H2 here for the intro page ─── */}
+      <section className="bg-[#000000] px-6">
+        <div className="mx-auto max-w-5xl">
+          <HypothesesBlock />
+        </div>
+      </section>
 
       {/* ─── OBJECTIVE section — slightly lighter surface ─── */}
       <section className="bg-[#1d1d1f] px-6 pb-24 pt-20">

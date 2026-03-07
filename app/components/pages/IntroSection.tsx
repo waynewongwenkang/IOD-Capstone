@@ -10,7 +10,8 @@
 
 "use client";
 
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { motion } from 'framer-motion';
 // navigation controls removed per design — no SectionNav
 import { PHASES } from '@/constants/analysis';
 // Placeholder hero image (Steve Jobs, TNW 2010) stored in public/images/hero-steve-jobs.jpg
@@ -32,6 +33,7 @@ import { PHASES } from '@/constants/analysis';
  */
 export default function IntroSection() {
   const contentRef = useRef<HTMLDivElement | null>(null);
+  const [hoveredCard, setHoveredCard] = useState<number | null>(null);
   
   // per-section split scroll controls intentionally removed
 
@@ -48,14 +50,15 @@ export default function IntroSection() {
   }, []);
 
   return (
-    <section
-      id="introduction"
-      style={{
-        background: '#000000',
-        minHeight: '100vh',
-        paddingTop: '52px', // nav height
-      }}
-    >
+    <>
+      <section
+        id="introduction"
+        style={{
+          background: '#000000',
+          minHeight: '100vh',
+          paddingTop: '52px', // nav height
+        }}
+      >
       {/* ── HERO ── */}
       <div
         style={{
@@ -255,9 +258,12 @@ export default function IntroSection() {
           </svg>
         </div>
       </div>
+      </section>
+
+      {/* Tech stack section removed */}
 
       {/* ── PROBLEM STATEMENT ── */}
-      <div id="problem-statement" style={{ background: '#000000', padding: '80px 24px', minHeight: 'calc(100vh - 52px)', position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      <section id="problem-statement" style={{ background: '#000000', padding: '80px 24px', minHeight: 'calc(100vh - 52px)', position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
       <div style={{ maxWidth: '1200px', margin: '0 auto', padding: '0 12px' }}>
           <div>
             <p
@@ -298,10 +304,10 @@ export default function IntroSection() {
             </div>
           </div>
         </div>
-      </div>
+      </section>
 
       {/* ── OBJECTIVE ── */}
-      <div
+      <section
         id="objective"
         style={{
           background: '#1d1d1f',
@@ -374,19 +380,19 @@ export default function IntroSection() {
                 </p>
                 <div style={{ background: '#2c2c2e', border: '1px solid #3a3a3c', borderRadius: '18px', padding: '20px 24px', maxWidth: '720px', margin: '0 auto' }}>
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', justifyContent: 'center', width: '100%' }}>
-                    <span style={{ border: '1px solid #3a3a3c', borderRadius: '980px', padding: '6px 16px', fontSize: '13px', color: '#a1a1a6' }}>Pattern-based, not predictive</span>
-                    <span style={{ border: '1px solid #3a3a3c', borderRadius: '980px', padding: '6px 16px', fontSize: '13px', color: '#a1a1a6' }}>Probabilistic, not deterministic</span>
-                    <span style={{ border: '1px solid #3a3a3c', borderRadius: '980px', padding: '6px 16px', fontSize: '13px', color: '#a1a1a6' }}>Early-stage signals focused</span>
-                    <span style={{ border: '1px solid #3a3a3c', borderRadius: '980px', padding: '6px 16px', fontSize: '13px', color: '#a1a1a6' }}>Designed for interpretation</span>
+                    <span style={{ border: '1px solid #3a3a3c', borderRadius: '980px', padding: '6px 16px', fontSize: '13px', color: '#a1a1a6' }}>Easy to understand</span>
+                    <span style={{ border: '1px solid #3a3a3c', borderRadius: '980px', padding: '6px 16px', fontSize: '13px', color: '#a1a1a6' }}>Based on early-stage trends</span>
+                    <span style={{ border: '1px solid #3a3a3c', borderRadius: '980px', padding: '6px 16px', fontSize: '13px', color: '#a1a1a6' }}>Validated by tests</span>
+                    <span style={{ border: '1px solid #3a3a3c', borderRadius: '980px', padding: '6px 16px', fontSize: '13px', color: '#a1a1a6' }}>Score‑based evaluation</span>
                   </div>
                 </div>
               </div>
             </div>
           </div>
         </div>
-      </div>
+      </section>
       {/* ── DATASET ── */}
-      <div id="dataset" style={{ background: '#000000', padding: '80px 24px', minHeight: 'calc(100vh - 52px)', position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      <section id="dataset" style={{ background: '#000000', padding: '80px 24px', minHeight: 'calc(100vh - 52px)', position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
         <div style={{ maxWidth: '1200px', margin: '0 auto', padding: '0 12px' }}>
           <div>
             <p
@@ -490,11 +496,205 @@ export default function IntroSection() {
             </div>
           </div>
         </div>
-      </div>
+      </section>
+
+
+      {/* ── ARCHITECTURE ── */}
+      <section id="architecture" className="bg-[#1d1d1f] py-20 px-6 min-h-[calc(100vh-52px)] flex items-center justify-center">
+        <div className="max-w-[1200px] w-full px-3">
+          <p className="text-[11px] tracking-widest uppercase text-[#a1a1a6] text-center mb-4">Architecture</p>
+          <h2 className="text-[clamp(1.5rem,3vw,2rem)] font-semibold text-[#f5f5f7] text-center mb-10">System Pipeline</h2>
+
+          <motion.div
+            initial="hidden"
+            animate="show"
+            variants={{ hidden: {}, show: { transition: { staggerChildren: 0.06 } } }}
+            className="pipeline grid grid-cols-1 md:grid-cols-[1fr_88px_1fr_88px_1fr] max-w-7xl mx-auto w-full"
+          >
+            {/* Connector + layout styles: connectors now occupy dedicated gap columns */}
+            <style>{`
+              /* pipeline: card / 88px connector / card / 88px connector / card */
+              .connector-gap { display: none; overflow: hidden; position: relative; }
+              @media (min-width: 768px) {
+                .connector-gap { display: flex; align-items: center; align-self: stretch; }
+              }
+            `}</style>
+
+            {/* ── Layer 1: Research & Computation ── */}
+            <motion.div
+              variants={{ hidden: { opacity: 0, y: 8 }, show: { opacity: 1, y: 0, transition: { duration: 0.5 } } }}
+              whileHover={{ y: -4, boxShadow: '0 0 0 1px rgba(48,209,88,0.28), 0 10px 28px rgba(0,0,0,0.45)' }}
+              onMouseEnter={() => setHoveredCard(1)}
+              onMouseLeave={() => setHoveredCard(null)}
+              className="flex flex-col h-full min-h-[280px] bg-[#2c2c2e] rounded-2xl p-6 border border-[#30D158]/20 transition-shadow"
+            >
+              <div className="flex items-start justify-between mb-5">
+                <div>
+                  <p className="text-xs font-mono font-bold text-[#30D158] mb-1 tracking-wider">01</p>
+                  <h3 className="text-lg font-semibold text-[#f5f5f7] leading-snug">Research &amp; Computation Layer</h3>
+                  <p className="text-xs text-[#6e6e73] mt-1">Python · Colab</p>
+                </div>
+                <span className="text-xs px-3 py-1 rounded-full border border-[#30D158]/30 font-mono text-[#30D158] shrink-0 mt-0.5">Colab</span>
+              </div>
+
+              <p className="text-xs text-[#6e6e73] mb-4 font-mono">Core libraries: pandas · scikit-learn · numpy · statsmodels</p>
+
+              <ul className="space-y-2.5 list-none p-0 m-0 mb-5">
+                {[
+                  'Ingest and process ~9.3M granted patents',
+                  'Text vectorisation and dimensionality reduction',
+                  'Large-scale clustering (K=200)',
+                  'Feature engineering and growth modelling',
+                  'Relative growth likelihood scoring',
+                ].map((item) => (
+                  <li key={item} className="flex items-start gap-2.5 text-sm text-[#a1a1a6]">
+                    <span className="text-[#30D158] mt-px shrink-0">›</span>
+                    {item}
+                  </li>
+                ))}
+              </ul>
+
+              <div className="pt-4 border-t border-[#3a3a3c] text-xs text-[#6e6e73] font-mono">Outputs: cluster assignments · engineered features · growth scores</div>
+            </motion.div>
+
+            {/* Connector gap: Research -> API (data beam) */}
+            <div className="connector-gap hidden md:flex" aria-hidden style={{ zIndex: 0 }}>
+              {/* Rail */}
+              <div style={{
+                position: 'absolute', left: 0, right: 0,
+                top: '50%', height: 2, marginTop: -1,
+                background: 'rgba(48,209,88,0.22)', borderRadius: 1,
+              }} />
+              {/* Streak A */}
+              <motion.div
+                style={{
+                  position: 'absolute',
+                  top: '50%', marginTop: -2,
+                  width: 40, height: 4, borderRadius: 2,
+                  background: 'linear-gradient(to right, transparent 0%, #30D158 28%, #30D158 72%, transparent 100%)',
+                  boxShadow: '0 0 8px 2px rgba(48,209,88,0.3)',
+                }}
+                animate={{ x: [-48, 136] }}
+                transition={{ repeat: Infinity, repeatType: 'loop', duration: 1.2, ease: 'linear' }}
+              />
+              {/* Streak B — offset for continuous feel */}
+              <motion.div
+                style={{
+                  position: 'absolute',
+                  top: '50%', marginTop: -2,
+                  width: 40, height: 4, borderRadius: 2,
+                  background: 'linear-gradient(to right, transparent 0%, #30D158 28%, #30D158 72%, transparent 100%)',
+                  boxShadow: '0 0 8px 2px rgba(48,209,88,0.3)',
+                }}
+                animate={{ x: [-48, 136] }}
+                transition={{ repeat: Infinity, repeatType: 'loop', duration: 1.2, ease: 'linear', delay: 0.6 }}
+              />
+            </div>
+
+            {/* ── Layer 2: API Layer ── */}
+            <motion.div
+              variants={{ hidden: { opacity: 0, y: 8 }, show: { opacity: 1, y: 0, transition: { duration: 0.5 } } }}
+              whileHover={{ y: -4, boxShadow: '0 0 0 1px rgba(41,151,255,0.28), 0 10px 28px rgba(0,0,0,0.45)' }}
+              onMouseEnter={() => setHoveredCard(2)}
+              onMouseLeave={() => setHoveredCard(null)}
+              className="flex flex-col h-full min-h-[280px] bg-[#2c2c2e] rounded-2xl p-6 border border-[#2997FF]/20 transition-shadow"
+            >
+              <div className="flex items-start justify-between mb-5">
+                <div>
+                  <p className="text-xs font-mono font-bold text-[#2997FF] mb-1 tracking-wider">02</p>
+                  <h3 className="text-lg font-semibold text-[#f5f5f7] leading-snug">API Layer</h3>
+                  <p className="text-xs text-[#6e6e73] mt-1">Next.js · TypeScript</p>
+                </div>
+                <span className="text-xs px-3 py-1 rounded-full border border-[#2997FF]/30 font-mono text-[#2997FF] shrink-0 mt-0.5">Next.js</span>
+              </div>
+
+              <ul className="space-y-2.5 list-none p-0 m-0">
+                {[
+                  'Serve precomputed analytical outputs',
+                  'Read-only endpoints — no model training at runtime',
+                  'JSON endpoints: /api/phase1 · /api/phase2 · /api/phase3',
+                ].map((item) => (
+                  <li key={item} className="flex items-start gap-2.5 text-sm text-[#a1a1a6]">
+                    <span className="text-[#2997FF] mt-px shrink-0">›</span>
+                    {item}
+                  </li>
+                ))}
+              </ul>
+            </motion.div>
+
+            {/* Connector gap: API -> Presentation (data beam) */}
+            <div className="connector-gap hidden md:flex" aria-hidden style={{ zIndex: 0 }}>
+              {/* Rail */}
+              <div style={{
+                position: 'absolute', left: 0, right: 0,
+                top: '50%', height: 2, marginTop: -1,
+                background: 'rgba(41,151,255,0.22)', borderRadius: 1,
+              }} />
+              {/* Streak A */}
+              <motion.div
+                style={{
+                  position: 'absolute',
+                  top: '50%', marginTop: -2,
+                  width: 40, height: 4, borderRadius: 2,
+                  background: 'linear-gradient(to right, transparent 0%, #2997FF 28%, #2997FF 72%, transparent 100%)',
+                  boxShadow: '0 0 8px 2px rgba(41,151,255,0.3)',
+                }}
+                animate={{ x: [-48, 136] }}
+                transition={{ repeat: Infinity, repeatType: 'loop', duration: 1.3, ease: 'linear' }}
+              />
+              {/* Streak B — offset */}
+              <motion.div
+                style={{
+                  position: 'absolute',
+                  top: '50%', marginTop: -2,
+                  width: 40, height: 4, borderRadius: 2,
+                  background: 'linear-gradient(to right, transparent 0%, #2997FF 28%, #2997FF 72%, transparent 100%)',
+                  boxShadow: '0 0 8px 2px rgba(41,151,255,0.3)',
+                }}
+                animate={{ x: [-48, 136] }}
+                transition={{ repeat: Infinity, repeatType: 'loop', duration: 1.3, ease: 'linear', delay: 0.65 }}
+              />
+            </div>
+
+            {/* ── Layer 3: Presentation Layer ── */}
+            <motion.div
+              variants={{ hidden: { opacity: 0, y: 8 }, show: { opacity: 1, y: 0, transition: { duration: 0.5 } } }}
+              whileHover={{ y: -4, boxShadow: '0 0 0 1px rgba(255,214,10,0.28), 0 10px 28px rgba(0,0,0,0.45)' }}
+              onMouseEnter={() => setHoveredCard(3)}
+              onMouseLeave={() => setHoveredCard(null)}
+              className="flex flex-col h-full min-h-[280px] bg-[#2c2c2e] rounded-2xl p-6 border border-[#FFD60A]/20 transition-shadow"
+            >
+              <div className="flex items-start justify-between mb-5">
+                <div>
+                  <p className="text-xs font-mono font-bold text-[#FFD60A] mb-1 tracking-wider">03</p>
+                  <h3 className="text-lg font-semibold text-[#f5f5f7] leading-snug">Presentation Layer</h3>
+                  <p className="text-xs text-[#6e6e73] mt-1">Next.js · React</p>
+                </div>
+                <span className="text-xs px-3 py-1 rounded-full border border-[#FFD60A]/30 font-mono text-[#FFD60A] shrink-0 mt-0.5">React</span>
+              </div>
+
+              <ul className="space-y-2.5 list-none p-0 m-0">
+                {[
+                  'Interactive exploration of 200 clusters',
+                  'Growth trajectory visualisation',
+                  'Cross-phase comparison dashboards',
+                  'Presentation only — no heavy computation',
+                ].map((item) => (
+                  <li key={item} className="flex items-start gap-2.5 text-sm text-[#a1a1a6]">
+                    <span className="text-[#FFD60A] mt-px shrink-0">›</span>
+                    {item}
+                  </li>
+                ))}
+              </ul>
+            </motion.div>
+
+          </motion.div>
+        </div>
+      </section>
 
 
       {/* ── TIMELINE & MILESTONES ── */}
-      <div id="timeline" style={{ background: '#0b0b0d', padding: '80px 24px', minHeight: 'calc(100vh - 52px)', position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      <section id="timeline" style={{ background: '#0b0b0d', padding: '80px 24px', minHeight: 'calc(100vh - 52px)', position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
         <div style={{ maxWidth: '1200px', margin: '0 auto', width: '100%', padding: '0 12px' }}>
           <p
             style={{
@@ -559,9 +759,87 @@ export default function IntroSection() {
                 </div>
 
                 <ul style={{ margin: 0, paddingLeft: '18px', color: '#a1a1a6', fontSize: '13px' }}>
-                  {p.deliverables.map((d, i) => (
-                    <li key={i} style={{ marginBottom: '6px' }}>{d}</li>
-                  ))}
+                  {(() => {
+                    // Parse the deliverables array into objective, methodology bullets, and deliverables lines
+                    let mode: 'none' | 'objective' | 'methodology' | 'deliverables' = 'none';
+                    let objectiveText: string | null = null;
+                    const methodology: string[] = [];
+                    const deliverables: string[] = [];
+
+                    p.deliverables.forEach((line) => {
+                      const token = line.trim();
+                      const upper = token.toUpperCase();
+                      if (upper === 'OBJECTIVE') {
+                        mode = 'objective';
+                        return;
+                      }
+                      if (upper === 'METHODOLOGY') {
+                        mode = 'methodology';
+                        return;
+                      }
+                      if (upper === 'DELIVERABLES') {
+                        mode = 'deliverables';
+                        return;
+                      }
+
+                      if (mode === 'objective' && objectiveText == null) {
+                        objectiveText = token;
+                        return;
+                      }
+
+                      if (mode === 'methodology') {
+                        methodology.push(token);
+                        return;
+                      }
+
+                      if (mode === 'deliverables') {
+                        deliverables.push(token);
+                        return;
+                      }
+
+                      // Fallback: if no mode, treat as neutral line
+                      if (!mode) {
+                        deliverables.push(token);
+                      }
+                    });
+
+                    const items: React.ReactNode[] = [];
+
+                    // Objective sentence (no label)
+                    if (objectiveText) {
+                      items.push(
+                        <li key="objective" className="text-sm text-neutral-200" style={{ marginBottom: 12 }}>
+                          {objectiveText}
+                        </li>
+                      );
+                    }
+
+                    // Methodology bullets
+                    methodology.forEach((m, i) => {
+                      items.push(
+                        <li key={`meth-${i}`} className="text-sm text-neutral-400" style={{ marginBottom: '6px' }}>
+                          {m}
+                        </li>
+                      );
+                    });
+
+                    // Deliverables lines (plain, no label)
+                    if (deliverables.length > 0) {
+                      // add spacing before deliverables
+                      items.push(
+                        <li key="deliverables-spacer" style={{ height: 0, marginTop: 12 }} />
+                      );
+                      deliverables.forEach((d, i) => {
+                        items.push(
+                          <li key={`deliv-${i}`} className="text-sm text-neutral-200" style={{ marginBottom: '6px' }}>
+                            {d}
+                          </li>
+                        );
+                      });
+                    }
+
+                    return items;
+                  })()}
                 </ul>
 
                 <div style={{ marginTop: 'auto', display: 'flex', justifyContent: 'flex-end' }}>
@@ -585,10 +863,10 @@ export default function IntroSection() {
           </div>
         </div>
         {/* navigation controls removed */}
-      </div>
+      </section>
 
       {/* SectionNav removed */}
-    </section>
+    </>
   );
 }
 

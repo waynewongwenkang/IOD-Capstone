@@ -12,7 +12,7 @@
 *   Both hypotheses are presented and clearly labelled:
     *   **H1 — Citation Influence Hypothesis**: Technology clusters that accumulate higher forward citations per patent are more likely to exhibit sustained long-term growth.
     *   **H2 — Early Signal Hypothesis**: Early-stage citation intensity, measured within a fixed post-publication window, is positively associated with the likelihood of sustained growth in a technology cluster.
-*   The project objective is framed as producing a **relative growth likelihood score**, not a forecast or guarantee of absolute success. The objective section heading reads **"Interpretable. Not predictive."** and includes a **Model Principles** subsection with four pills: *Pattern-based, not predictive*; *Probabilistic, not deterministic*; *Early-stage signals focused*; *Designed for interpretation*.
+*   The project objective is framed as producing a **relative growth likelihood score**, not a forecast or guarantee of absolute success. The objective section heading reads **"Interpretable. Not predictive."** and includes a **Model Principles** subsection with four pills: *Easy to understand*; *Based on early-stage trends*; *Validated by tests*; *Score-based evaluation*.
 *   A **Dataset section** is displayed between the Objective and Hypotheses containing the PatentView (USPTO) five-column summary (Patent Metadata, Patent Abstracts, US Citations, CPC Classifications, CPC Titles) with icons and row counts. The dataset is also reachable via a standalone `/dataset` route.
 *   A timeline section documents planned milestones, phase-level deliverables, iteration cycles, and expected completion dates.
 *   The three analytical phases (identification, drivers, assessment) are named and sequenced.

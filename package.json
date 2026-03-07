@@ -24,6 +24,7 @@
     "@supabase/supabase-js": "^2.38.0",
     "dotenv": "^17.2.4",
     "duckdb": "^1.4.4",
+    "framer-motion": "^12.34.4",
     "next": "^14.1.0",
     "pino": "^8.17.0",
     "pino-pretty": "^13.1.3",
