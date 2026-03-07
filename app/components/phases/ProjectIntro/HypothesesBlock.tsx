@@ -31,12 +31,12 @@ export default function HypothesesBlock() {
         <HypothesisCard
           label="H1"
           title="Citation Influence Hypothesis"
-          description="Technology clusters that accumulate higher forward citations per patent are more likely to exhibit sustained long-term growth. Citations are treated as a proxy for technological influence, not economic success."
+          description="Technology clusters that accumulate higher forward citations per patent are more likely to sustain long-term growth. Citations are treated as a proxy for technological influence, not economic value."
         />
         <HypothesisCard
           label="H2"
           title="Early Signal Hypothesis"
-          description="Early-stage citation intensity, measured within a fixed post-publication window, is positively associated with the likelihood of sustained growth in a technology cluster."
+          description="Observable behaviour in the first three years of a technology cluster’s life contains predictive information about whether the cluster will continue expanding in later years."
         />
       </div>
     </div>

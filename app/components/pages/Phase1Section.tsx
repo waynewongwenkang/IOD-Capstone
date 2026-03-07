@@ -350,70 +350,7 @@ export default async function Phase1Section() {
         </section>
       )}
 
-      {/* ── TEMPORAL CLUSTER EVOLUTION CHART ── */}
-      {result.success && (
-        <div
-          style={{
-            background: '#1d1d1f',
-            padding: '48px 24px',
-            minHeight: 'calc(100vh - 52px)',
-            display: 'flex',
-            alignItems: 'center',
-          }}
-        >
-          <div style={{ maxWidth: '1200px', margin: '0 auto', width: '100%' }}>
-            <p
-              style={{
-                fontSize: '11px',
-                letterSpacing: '0.3em',
-                textTransform: 'uppercase',
-                color: '#a1a1a6',
-                marginBottom: '12px',
-              }}
-            >
-              Phase 1 · Growth Visualisation
-            </p>
-            <h3
-              style={{
-                fontSize: 'clamp(1.6rem, 3.5vw, 2.2rem)',
-                fontWeight: 600,
-                color: '#f5f5f7',
-                letterSpacing: '-0.02em',
-                marginBottom: '8px',
-              }}
-            >
-              Technology Cluster Share Over Time
-            </h3>
-            <p
-              style={{
-                fontSize: '1rem',
-                color: '#6e6e73',
-                lineHeight: 1.65,
-                marginBottom: '32px',
-                maxWidth: '640px',
-              }}
-            >
-              Yearly patent share of the top 10 technology clusters across the full 50-year
-              dataset (1976–2025). Each band represents one cluster’s proportional contribution
-              to annual filings, revealing which technology areas accelerated, plateaued, or
-              declined over time.
-            </p>
-            <Image
-              src="/phase1/yearly_cluster_share_stacked_area_v1.png"
-              alt="Stacked area chart showing yearly patent share of the top 10 technology clusters from 1976 to 2025"
-              width={1100}
-              height={550}
-              priority={false}
-              style={{
-                width: '100%',
-                height: 'auto',
-                borderRadius: '14px',
-                border: '1px solid #3a3a3c',
-              }}
-            />
-          </div>
-        </div>
-      )}
+      {/* Technology Cluster Share Over Time section removed per user request */}
 
       {/* Phase 1 summary not yet generated */}
       {!result.success && (

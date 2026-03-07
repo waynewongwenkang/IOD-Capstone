@@ -26,7 +26,7 @@ import { getPhase2Summary } from '@/lib/phase2-service';
 const FEATURES = [
   {
     name: 'Early Growth Rate',
-    def: 'Annual patent count growth over the first 5 years of the cluster.',
+    def: 'Annual patent count growth over the first 3 years (Relative Years 0–2) of the cluster.',
     icon: '↗',
     iconColor: '#30d158',
   },
@@ -155,11 +155,9 @@ export default async function Phase2Section() {
               margin: '0 auto 40px',
             }}
           >
-            Growth labels are assigned retrospectively. Six early-stage features are extracted
-            using only the{' '}
-            <strong style={{ color: '#f5f5f7', fontWeight: 500 }}>first 5 years</strong> of each
-            cluster's history. An interpretable model then identifies which signals predict
-            sustained long-term growth.
+            Growth outcomes are assigned retrospectively. Six early-stage signals are extracted
+            using only the <strong style={{ color: '#f5f5f7', fontWeight: 500 }}>first 3 years</strong> of each technology cluster’s history (Relative Years 0–2).
+            An interpretable model then evaluates whether these early signals predict <strong style={{ color: '#f5f5f7', fontWeight: 500 }}>sustained technological growth</strong> in later years.
           </p>
 
           {/* Leakage prevention badge */}
@@ -180,7 +178,7 @@ export default async function Phase2Section() {
               <circle cx="7" cy="7" r="6" stroke="currentColor" strokeWidth="1.5" />
               <path d="M7 4v3.5M7 10h.01" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
             </svg>
-            No future data — early window enforced. Zero leakage.
+            No future data — early observation window strictly limited to <strong style={{ color: '#f5f5f7' }}>Years 0–2</strong>. All features are computed before outcome evaluation to prevent information leakage.
           </div>
 
           {/* 8-Year Horizon Validation note */}
@@ -210,10 +208,7 @@ export default async function Phase2Section() {
               8-Year Horizon Validity
             </span>
             <span style={{ fontSize: '13px', color: '#a1a1a6', lineHeight: 1.6 }}>
-              Correlation between 8-year proxy and 15-year actual outcome:{' '}
-              <strong style={{ color: '#f5f5f7' }}>r = 0.998</strong>. Validated across
-              1976, 1986, and 1996 cohort snapshots. Accepting the 8-year horizon preserves
-              post-2000 clusters (mobile, AI era) that would be lost under a 15-year requirement.
+              Sustained growth is evaluated over an <strong style={{ color: '#f5f5f7' }}>8-year horizon following the early window</strong>. This horizon preserves coverage for modern technology clusters while still capturing meaningful long-term growth dynamics.
             </span>
           </div>
         </div>
@@ -251,7 +246,7 @@ export default async function Phase2Section() {
               marginBottom: '12px',
             }}
           >
-            Six signals. First five years only.
+            Six signals. First three years only.
           </h3>
           <p
             style={{
