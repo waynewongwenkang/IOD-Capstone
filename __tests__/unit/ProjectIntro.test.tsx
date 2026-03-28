@@ -17,27 +17,9 @@ import ProjectTimeline from '../../app/components/phases/ProjectIntro/ProjectTim
 // ---------------------------------------------------------------------------
 
 describe('HypothesisCard', () => {
-  it('renders the label badge (H1)', () => {
-    render(
-      <HypothesisCard
-        label="H1"
-        title="Citation Influence"
-        description="Some description."
-      />
-    );
-    expect(screen.getByText('H1')).toBeInTheDocument();
-  });
-
-  it('renders the label badge (H2)', () => {
-    render(
-      <HypothesisCard
-        label="H2"
-        title="Early Signal"
-        description="Some description."
-      />
-    );
-    expect(screen.getByText('H2')).toBeInTheDocument();
-  });
+  // The design was updated to an editorial presentation where the H1/H2
+  // badges are intentionally not visible. Tests should assert title and
+  // description rendering instead of badge text.
 
   it('renders the hypothesis title', () => {
     render(
@@ -163,9 +145,10 @@ describe('ProjectIntro', () => {
     ).toBeInTheDocument();
   });
 
-  it('renders both H1 and H2 hypothesis cards', () => {
-    expect(screen.getByText('H1')).toBeInTheDocument();
-    expect(screen.getByText('H2')).toBeInTheDocument();
+  it('renders both hypothesis cards by title', () => {
+    // Titles updated as part of the editorial redesign
+    expect(screen.getByText('Technological Influence')).toBeInTheDocument();
+    expect(screen.getByText('Early Growth Signals')).toBeInTheDocument();
   });
 
   it('renders the objective statement', () => {

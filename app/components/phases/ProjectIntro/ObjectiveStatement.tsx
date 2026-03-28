@@ -25,7 +25,7 @@ export default function ObjectiveStatement() {
         Objective
       </p>
       <h2 className="mb-10 text-center text-[clamp(2rem,5vw,3rem)] font-semibold leading-tight tracking-[-0.015em] text-[#f5f5f7]">
-        Interpretable. Not prescriptive.
+        Interpretable. Not predictive.
       </h2>
       <div className="mx-auto max-w-3xl rounded-[18px] border border-[#3a3a3c] bg-[#2c2c2e] p-8">
         <p className="text-[19px] font-semibold leading-snug text-[#f5f5f7]">
@@ -33,16 +33,12 @@ export default function ObjectiveStatement() {
           clusters, using early-stage signals only.
         </p>
         <p className="mt-5 text-[15px] leading-relaxed text-[#a1a1a6]">
-          The system does not predict absolute success. It produces{' '}
-          <span className="font-medium text-[#f5f5f7]">
-            relative growth likelihood scores
-          </span>{' '}
-          — indicators of which early-stage patterns are associated with sustained
-          long-term growth relative to peer clusters. Outputs are based on
-          observable historical patterns, not forecasts or guarantees.
+          The system is <span className="font-medium text-[#f5f5f7]">interpretive and score-based, not deterministic forecasting</span>. It produces{' '}
+          <span className="font-medium text-[#f5f5f7]">relative growth likelihood scores</span>{' '}
+          — indicators of which early-stage patterns are associated with sustained long-term growth relative to peer clusters. Outputs are comparative assessments based on observable historical patterns, not guarantees.
         </p>
         <div className="mt-6 flex flex-wrap gap-3">
-          {['No predictions', 'No guarantees', 'Early-stage data only', 'Interpretable model'].map((tag) => (
+          {['Interpretive & score-based', 'Relative likelihood (not certainty)', 'Early-stage data only', 'Interpretable model'].map((tag) => (
             <span
               key={tag}
               className="rounded-full border border-[#3a3a3c] px-4 py-1.5 text-[13px] text-[#a1a1a6]"

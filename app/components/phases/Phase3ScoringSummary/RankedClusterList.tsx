@@ -24,7 +24,7 @@ export default function RankedClusterList({ leaderboard, displayLimit = 20 }: Pr
   if (!leaderboard.length) {
     return (
       <div
-        style={{ color: '#6e6e73', fontSize: 13, textAlign: 'center', padding: '40px 0' }}
+        style={{ color: '#a1a1a6', fontSize: 13, textAlign: 'center', padding: '40px 0' }}
       >
         Leaderboard data not yet available.
       </div>
@@ -55,22 +55,25 @@ export default function RankedClusterList({ leaderboard, displayLimit = 20 }: Pr
             background: '#1d1d1f',
           }}
         >
-          <span style={{ minWidth: 28, fontSize: 11, fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase', color: '#6e6e73', textAlign: 'right' }}>
+          <span style={{ minWidth: 28, fontSize: 11, fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase', color: '#a1a1a6', textAlign: 'right' }}>
             Rank
           </span>
-          <span style={{ minWidth: 120, flex: '0 0 auto', fontSize: 11, fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase', color: '#6e6e73' }}>
-            Candidate
+          <span style={{ minWidth: 160, flex: '0 0 auto', fontSize: 11, fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase', color: '#a1a1a6' }}>
+            Cluster
           </span>
-          <span style={{ flex: 1, fontSize: 11, fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase', color: '#6e6e73' }}>
+          <span style={{ flex: 1, fontSize: 11, fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase', color: '#a1a1a6' }}>
             Survival Likelihood
           </span>
-          <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase', color: '#6e6e73', minWidth: 60, textAlign: 'right' }}>
-            Data
+          <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase', color: '#a1a1a6', minWidth: 40, textAlign: 'right' }}>
+            GPS
+          </span>
+          <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase', color: '#a1a1a6', minWidth: 56, textAlign: 'center' }}>
+            Band
           </span>
         </div>
 
         {visible.map((score) => (
-          <ClusterScoreRow key={score.leaderboardRank} score={score} />
+          <ClusterScoreRow key={score.cluster_label} score={score} />
         ))}
 
         {truncated && (
@@ -78,7 +81,7 @@ export default function RankedClusterList({ leaderboard, displayLimit = 20 }: Pr
             style={{
               padding: '12px 20px',
               fontSize: 12,
-              color: '#6e6e73',
+              color: '#a1a1a6',
               textAlign: 'center',
               background: '#1d1d1f',
               borderTop: '1px solid #2c2c2e',

@@ -59,23 +59,23 @@ export default function Phase1ClusteringSummary({
   const clusters = _summary?.clusters ?? [];
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '32px' }}>
-      {/* Section eyebrow */}
-      <div style={{ maxWidth: '1200px', margin: '0 auto', width: '100%' }}>
-        <p style={{ fontSize: 11, letterSpacing: '0.3em', textTransform: 'uppercase', color: '#6e6e73', textAlign: 'center', marginBottom: 4 }}>
-          Interactive Analysis
-        </p>
-        <h3 style={{ fontSize: 22, fontWeight: 700, color: '#f5f5f7', textAlign: 'center', margin: '0 0 4px', letterSpacing: '-0.01em' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', flex: 1, minHeight: 0 }}>
+      {/* Simplified intro block */}
+      <div style={{ width: '100%', textAlign: 'center' }}>
+        <h3 style={{ fontSize: 22, fontWeight: 700, color: '#f5f5f7', margin: '0 0 8px', letterSpacing: '-0.01em' }}>
           Technology Cluster Explorer
         </h3>
-        <p style={{ fontSize: 13, color: '#6e6e73', textAlign: 'center', margin: 0, lineHeight: 1.5 }}>
-          Drag the brush handles to select a year range · click a cluster line or bar to drill down
+        <p style={{ fontSize: 13, color: '#bfbfbf', margin: '0 0 8px', lineHeight: 1.5 }}>
+          Descriptive views derived from cluster_assignments.parquet and growth_series.parquet, showing the structure and trajectories identified in Phase 1.
+        </p>
+        <p style={{ fontSize: 13, color: '#bfbfbf', margin: 0, lineHeight: 1.5 }}>
+          Select a year range, then click a cluster line or ranking bar to drill down.
         </p>
       </div>
 
       {/* Interactive analysis page — full three-row layout */}
-      <div style={{ background: '#0b0b0d', padding: '0 24px 24px' }}>
-        <div style={{ maxWidth: '1200px', margin: '0 auto' }}>
+      <div style={{ background: '#000000', padding: '0 32px', flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
           {/* @ts-ignore server → client prop */}
           <Phase1AnalysisPage clusters={clusters} showLegend={showLegend} />
         </div>

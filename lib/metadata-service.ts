@@ -19,7 +19,7 @@ import { DATASET_START_YEAR } from '@/constants/analysis';
 /**
  * Static dataset metadata derived from confirmed Phase 1 Parquet outputs.
  * Source: PatentView / USPTO (https://patentsview.org)
- * Time coverage: 1976–2024 (confirmed from cluster_assignments.parquet)
+ * Time coverage: 1976–2025 (confirmed from cluster_assignments.parquet)
  * Record count: 9,361,444 patents (confirmed from Phase 1 pipeline)
  */
 const DATASET_METADATA: DatasetMetadata = {

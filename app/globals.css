@@ -10,15 +10,31 @@ html {
   scroll-behavior: smooth;
   /* Document-level snap: every section snap-aligns to the top edge */
   scroll-snap-type: y proximity;
+  background-color: #1d1d1f; /* make the page background match section surface */
+  min-height: 100vh;
 }
 
 body {
-  background-color: #000000;
+  background-color: #1d1d1f; /* match section surface for visual continuity */
   color: #f5f5f7;
   font-family: "SF Pro Display", "SF Pro Text", -apple-system, BlinkMacSystemFont,
     "Helvetica Neue", Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  min-height: 100vh;
+}
+
+/* Use border-box sizing everywhere so padding/border are included in width/height
+   calculations. This prevents accidental outer-size inflation when elements
+   specify explicit width/height and also makes responsive math predictable. */
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+/* Ensure app root containers inherit the same background and fill viewport */
+#_next, #root, main {
+  background-color: transparent; /* let html/body provide the surface */
+  min-height: 100vh;
 }
 
 /* ─── Section snap scrolling ─────────────────── */
@@ -181,6 +197,11 @@ a {
   --phase-vertical-padding: 48px;
   --phase-horizontal-padding: 24px;
   --nav-height: 52px; /* header/nav height to subtract from 100vh when needed */
+
+  /* ── Shared layout spacing (1920×1080 baseline) ── */
+  --hero-v-padding: 64px;      /* Hero section top/bottom — all phases + intro sub-sections */
+  --content-v-padding: 48px;   /* Analysis/content section top/bottom */
+  --layout-h-padding: 24px;    /* Shared horizontal padding for all page sections */
 }
 
 /* Apply consistent layout and padding to all phase sections. Use calc(100vh - nav) to
@@ -192,6 +213,11 @@ section[id^="phase"] {
   display: flex;
   flex-direction: column;
   justify-content: center;
+}
+
+/* phase3 manages its own inner-div padding; remove section-level padding to eliminate the outer frame */
+section#phase3 {
+  padding: 0 !important;
 }
 
 /* Specific override for problem-statement and any similarly-named section that used inline styles */

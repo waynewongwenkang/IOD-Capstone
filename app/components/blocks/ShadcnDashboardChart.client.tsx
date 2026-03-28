@@ -43,8 +43,8 @@ export default function ShadcnDashboardChart({ data, selectedClusters, colors, o
           }}
         >
           <CartesianGrid stroke="#262626" strokeDasharray="3 3" />
-          <XAxis dataKey="year" tick={{ fill: '#A1A1A6' }} />
-          <YAxis tick={{ fill: '#A1A1A6' }} />
+          <XAxis dataKey="year" tick={{ fill: '#D1D5DB', fontSize: 12 }} />
+          <YAxis tick={{ fill: '#D1D5DB', fontSize: 12 }} />
           <Tooltip
             // Use a custom content renderer so we can show color swatches next to each
             // series value (the default tooltip can render all-white values depending
@@ -53,18 +53,18 @@ export default function ShadcnDashboardChart({ data, selectedClusters, colors, o
             content={({ active, payload, label }: any) => {
               if (!active || !payload || !payload.length) return null;
               return (
-                <div
-                  style={{
-                    background: '#1d1d1f',
-                    border: '1px solid #3a3a3c',
-                    borderRadius: 10,
-                    fontSize: 12,
-                    padding: '8px 10px',
-                    color: '#F5F5F7',
-                    minWidth: 160,
-                  }}
-                >
-                  <div style={{ color: '#A1A1A6', marginBottom: 6 }}>{label}</div>
+                  <div
+                    style={{
+                      background: '#1d1d1f',
+                      border: '1px solid #3a3a3c',
+                      borderRadius: 10,
+                      fontSize: 13,
+                      padding: '8px 10px',
+                      color: '#F5F5F7',
+                      minWidth: 160,
+                    }}
+                  >
+                  <div style={{ color: '#D1D5DB', marginBottom: 6 }}>{label}</div>
                   {payload.map((p: any) => {
                     // Attempt to resolve a color for the series. The payload sometimes
                     // includes a stroke or color; fall back to matching the dataKey
@@ -156,18 +156,17 @@ export default function ShadcnDashboardChart({ data, selectedClusters, colors, o
 
       {/* Accessible legend with keyboard toggles (optional) */}
       {showLegend !== false && (
-        <div className="flex gap-2 mt-2" role="list" aria-label="Chart legend">
+        <div style={{ display: 'flex', gap: 8, marginTop: 8 }} role="list" aria-label="Chart legend">
           {selectedClusters.map((c: any, i: number) => (
             <div key={`legend-${c.clusterId}`} role="listitem">
               <button
                 type="button"
                 onClick={() => onToggleCluster && onToggleCluster(c.clusterId)}
                 aria-pressed={true}
-                className="flex items-center gap-2 px-2 py-1 rounded"
-                style={{ border: '1px solid rgba(255,255,255,0.04)' }}
+                style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 8px', borderRadius: 8, border: '1px solid rgba(255,255,255,0.04)' }}
               >
                 <span aria-hidden style={{ width: 12, height: 12, display: 'inline-block', background: colors[i % colors.length], borderRadius: 3 }} />
-                <span className="text-sm text-[#F5F5F7]">{c.clusterName}</span>
+                <span style={{ fontSize: 13, color: '#E5E7EB' }}>{c.clusterName}</span>
               </button>
             </div>
           ))}

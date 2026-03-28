@@ -84,7 +84,7 @@ export default function Top10ClustersChart({ clusters, maxItems = 10, selectedCl
         >
           <XAxis
             type="number"
-            tick={{ fill: '#A1A1A6', fontSize: 11 }}
+            tick={{ fill: '#D1D5DB', fontSize: 12 }}
             tickFormatter={formatPatents}
             axisLine={false}
             tickLine={false}
@@ -93,7 +93,7 @@ export default function Top10ClustersChart({ clusters, maxItems = 10, selectedCl
             type="category"
             dataKey="name"
             width={yAxisWidth}
-            tick={{ fill: '#F5F5F7', fontSize: 12 }}
+            tick={{ fill: '#F5F5F7', fontSize: 13 }}
             axisLine={false}
             tickLine={false}
           />
@@ -103,11 +103,11 @@ export default function Top10ClustersChart({ clusters, maxItems = 10, selectedCl
               background: '#1d1d1f',
               border: '1px solid #3a3a3c',
               borderRadius: 10,
-              fontSize: 12,
+              fontSize: 13,
               padding: '8px 10px',
             }}
             itemStyle={{ color: '#F5F5F7' }}
-            labelStyle={{ color: '#A1A1A6' }}
+            labelStyle={{ color: '#D1D5DB' }}
             wrapperStyle={{ color: '#F5F5F7' }}
             formatter={(value: number) => [value.toLocaleString(), 'Patents']}
           />

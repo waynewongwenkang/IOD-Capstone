@@ -62,7 +62,7 @@ export default function Phase1GrowthChart({
   yearTotals,
 }: Props) {
   return (
-    <div style={{ height: 380, position: 'relative' }} className="w-full">
+    <div style={{ height: 'min(380px, calc(100vh - 300px))', position: 'relative' }} className="w-full">
       <ResponsiveContainer width="100%" height="100%">
         <LineChart
           data={data}
@@ -82,31 +82,31 @@ export default function Phase1GrowthChart({
           }}
         >
           <CartesianGrid stroke="#262626" strokeDasharray="3 3" />
-          <XAxis dataKey="year" tick={{ fill: '#A1A1A6' }} />
-          <YAxis tick={{ fill: '#A1A1A6' }} />
+          <XAxis dataKey="year" tick={{ fill: '#D1D5DB', fontSize: 12 }} />
+          <YAxis tick={{ fill: '#D1D5DB', fontSize: 12 }} />
           <Tooltip
             content={({ active, payload, label }: any) => {
               if (!active || !payload || !payload.length) return null;
               return (
-                <div
-                  style={{
-                    background: '#1d1d1f',
-                    border: '1px solid #3a3a3c',
-                    borderRadius: 10,
-                    fontSize: 12,
-                    padding: '8px 10px',
-                    color: '#F5F5F7',
-                    minWidth: 160,
-                  }}
+                  <div
+                    style={{
+                      background: '#1d1d1f',
+                      border: '1px solid #3a3a3c',
+                      borderRadius: 10,
+                      fontSize: 13,
+                      padding: '8px 10px',
+                      color: '#F5F5F7',
+                      minWidth: 160,
+                    }}
                 >
-                  <div style={{ color: '#A1A1A6', marginBottom: 6 }}>{label}</div>
+                  <div style={{ color: '#D1D5DB', marginBottom: 6 }}>{label}</div>
                   {/* Year-wide total row */}
                   {(() => {
                     const yr = Number(label);
                     const yt = yearTotals?.[yr];
                     if (!yt) return null;
                     return (
-                      <div style={{ fontSize: 11, color: '#6e6e73', marginBottom: 6, borderBottom: '1px solid #3a3a3c', paddingBottom: 6 }}>
+                      <div style={{ fontSize: 11, color: '#9aa0a6', marginBottom: 6, borderBottom: '1px solid #3a3a3c', paddingBottom: 6 }}>
                         All clusters · <span style={{ color: '#A1A1A6', fontVariantNumeric: 'tabular-nums' }}>{yt.toLocaleString()}</span> patents
                       </div>
                     );
@@ -141,7 +141,7 @@ export default function Phase1GrowthChart({
                     const totalAll = yearTotals?.[yr] ?? 0;
                     const share = totalAll > 0 ? (current / totalAll) * 100 : null;
 
-                    return (
+                      return (
                       <div
                         key={dataKey}
                         style={{ display: 'flex', alignItems: 'flex-start', gap: 8, marginBottom: 6 }}
@@ -159,7 +159,7 @@ export default function Phase1GrowthChart({
                           }}
                         />
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-                          <span style={{ color: '#F5F5F7', fontSize: 12 }}>{p.name}</span>
+                          <span style={{ color: '#F5F5F7', fontSize: 13 }}>{p.name}</span>
                           <div style={{ display: 'flex', gap: 8, alignItems: 'baseline' }}>
                             <span style={{ color: swatch, fontSize: 12, fontVariantNumeric: 'tabular-nums' }}>
                               {valueFormatter(current)}
@@ -169,7 +169,7 @@ export default function Phase1GrowthChart({
                             </span>
                           </div>
                           {share !== null && (
-                            <span style={{ color: '#6e6e73', fontSize: 11, fontVariantNumeric: 'tabular-nums' }}>
+                            <span style={{ color: '#D1D5DB', fontSize: 12, fontVariantNumeric: 'tabular-nums' }}>
                               {share.toFixed(1)}% share this year
                             </span>
                           )}
@@ -223,7 +223,7 @@ export default function Phase1GrowthChart({
       </ResponsiveContainer>
 
       {showLegend !== false && (
-        <div className="flex gap-2 mt-2" role="list" aria-label="Chart legend">
+        <div style={{ display: 'flex', gap: 8, marginTop: 8 }} role="list" aria-label="Chart legend">
           {selectedClusters.map((c: any, i: number) => (
             <div key={`legend-${c.clusterId}`} role="listitem">
               <button
@@ -233,8 +233,7 @@ export default function Phase1GrowthChart({
                   onToggleCluster && onToggleCluster(c.clusterId);
                 }}
                 aria-pressed={true}
-                className="flex items-center gap-2 px-2 py-1 rounded"
-                style={{ border: '1px solid rgba(255,255,255,0.04)' }}
+                style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 8px', borderRadius: 8, border: '1px solid rgba(255,255,255,0.04)' }}
               >
                 <span
                   aria-hidden
@@ -246,7 +245,7 @@ export default function Phase1GrowthChart({
                     borderRadius: 3,
                   }}
                 />
-                <span className="text-sm text-[#F5F5F7]">{c.clusterName}</span>
+                <span style={{ fontSize: 13, color: '#E5E7EB' }}>{c.clusterName}</span>
               </button>
             </div>
           ))}

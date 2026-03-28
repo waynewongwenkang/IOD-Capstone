@@ -31,13 +31,13 @@ describe('getDatasetMetadata() - Static Metadata', () => {
     }
   });
 
-  it('should return correct time coverage (1976–2024)', () => {
+  it('should return correct time coverage (1976–2025)', () => {
     const result = getDatasetMetadata();
 
     expect(result.success).toBe(true);
     if (result.success) {
       expect(result.data.timeCoverage.start).toBe(1976);
-      expect(result.data.timeCoverage.end).toBe(2024);
+      expect(result.data.timeCoverage.end).toBe(2025);
     }
   });
 
@@ -83,7 +83,7 @@ describe('getDatasetMetadata() - Static Metadata', () => {
       'metadata_retrieved',
       expect.objectContaining({
         source: 'PatentView',
-        timeSpan: '1976-2024',
+        timeSpan: '1976-2025',
         recordCount: 9_361_444,
       })
     );
@@ -111,7 +111,7 @@ describe('DatasetMetadataSchema - Validation', () => {
     const validMetadata = {
       source: 'PatentView',
       provenance: 'United States Patent and Trademark Office',
-      timeCoverage: { start: 1976, end: 2024 },
+      timeCoverage: { start: 1976, end: 2025 },
       fieldsUsed: ['title', 'abstract', 'publicationYear'],
       recordCount: 1000000,
     };

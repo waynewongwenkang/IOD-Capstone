@@ -95,7 +95,7 @@ export default function ProjectIntro() {
       <footer className="border-t border-[#3a3a3c] bg-[#000000] px-6 py-8 text-center text-[11px] text-[#a1a1a6]">
         <p>Patent Technology Evolution — Research Capstone</p>
         <p className="mt-1">
-          Data source: PatentView / USPTO · 9,361,444 patents · 1976–2024
+          Data source: PatentView / USPTO · 9,361,444 patents · 1976–2025
         </p>
       </footer>
     </>

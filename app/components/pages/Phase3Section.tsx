@@ -14,7 +14,10 @@
 
 import React from 'react';
 import { getPhase3Summary } from '@/lib/phase3-service';
-import Phase3ScoringSummary from '@/app/components/phases/Phase3ScoringSummary';
+import LeaderboardTable from '@/app/components/phases/Phase3ScoringSummary/LeaderboardTable';
+import PseudoSemanticSection from '@/app/components/phases/Phase3ScoringSummary/PseudoSemanticSection';
+import ScoreInterpretationSection from '@/app/components/phases/Phase3ScoringSummary/ScoreInterpretationSection';
+import Phase3ClosingSection from '@/app/components/phases/Phase3ScoringSummary/Phase3ClosingSection';
 // navigation removed — no SectionNav
 
 const SCORING_STEPS = [
@@ -22,25 +25,25 @@ const SCORING_STEPS = [
     step: '01',
     title: 'Select recent clusters',
     detail:
-      'Identify technology clusters whose first patent publication falls within a recent window, with sufficient early-stage history available.',
+      'Choose clusters first observed in 2021–2023 with enough early-stage history for scoring.',
   },
   {
     step: '02',
-    title: 'Extract early features',
+    title: 'Extract early-stage signals',
     detail:
-      'Compute the same six early-stage features as Phase 2, using only the first 5 years. No outcome information is used.',
+      'Use Years 0–2 only to measure early scale, growth, and quality.',
   },
   {
     step: '03',
-    title: 'Apply trained model',
+    title: 'Apply Phase 2 models',
     detail:
-      'Run the Phase 2 interpretable model on each cluster to produce a relative growth likelihood score (0–1).',
+      'Apply logistic regression for survival and ridge models for impact and quality.',
   },
   {
     step: '04',
-    title: 'Rank and compare',
+    title: 'Combine into one score',
     detail:
-      'Order technology groups by likelihood score. Scores are relative within the current cohort, not absolute predictions.',
+      'Convert the three model outputs into percentile scores and average them into a Growth Potential Score (0–100).',
   },
 ] as const;
 
@@ -60,12 +63,12 @@ export default async function Phase3Section() {
       {/* ── HERO PANEL ── */}
       <div
         style={{
-          minHeight: '100vh',
+          minHeight: 'calc(100vh - 52px)',
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'center',
           justifyContent: 'center',
-          padding: '80px 24px 60px',
+          padding: '64px 24px',
           textAlign: 'center',
           position: 'relative',
           overflow: 'hidden',
@@ -121,13 +124,28 @@ export default async function Phase3Section() {
               fontWeight: 300,
               lineHeight: 1.65,
               color: '#a1a1a6',
-              maxWidth: '640px',
-              margin: '0 auto 40px',
+              maxWidth: '600px',
+              margin: '0 auto 20px',
             }}
           >
-            The trained Phase 2 model is applied to recent technology clusters using{' '}
-            <strong style={{ color: '#f5f5f7', fontWeight: 500 }}>early-stage data only</strong>.
-            Each cluster receives a relative growth likelihood score. No future information is used.
+            The Phase 2 model is applied to recent technology clusters (2021–2023) using{' '}
+            <strong style={{ color: '#f5f5f7', fontWeight: 500 }}>early-stage signals only</strong>.
+            Each cluster receives a Growth Potential Score (0–100) based on Phase 2 relationships.
+            <br /><br />
+            These scores support relative comparison across emerging technologies — not prediction — and are computed without using any future outcome data.
+          </p>
+
+          {/* Supporting note */}
+          <p
+            style={{
+              fontSize: '13px',
+              color: '#6e6e73',
+              maxWidth: '520px',
+              margin: '0 auto 32px',
+              lineHeight: 1.6,
+            }}
+          >
+            Displayed on a 0–100 scale for readability.
           </p>
 
           {/* Output intent */}
@@ -140,10 +158,10 @@ export default async function Phase3Section() {
             }}
           >
             {[
-              'Relative likelihood scores',
-              'Comparative ranking',
-              'Early-stage only',
-              'No absolute predictions',
+              'Phase 2 relationships applied',
+              '2021–2023 simulation slice',
+              'Early-stage signals only (Years 0–2)',
+              'Relative scoring, not prediction',
             ].map((tag) => (
               <span
                 key={tag}
@@ -163,7 +181,7 @@ export default async function Phase3Section() {
       </div>
 
       {/* ── SCORING PROCESS ── */}
-      <div style={{ background: '#1d1d1f', padding: '48px 24px', minHeight: 'calc(100vh - 52px)', display: 'flex', alignItems: 'center' }}>
+      <div id="phase3-scoring-process" style={{ background: '#1d1d1f', padding: '48px 24px', minHeight: 'calc(100vh - 52px)', display: 'flex', alignItems: 'center' }}>
         <div style={{ maxWidth: '1200px', margin: '0 auto', width: '100%' }}>
           <p
             style={{
@@ -187,7 +205,7 @@ export default async function Phase3Section() {
               marginBottom: '48px',
             }}
           >
-            Four steps. Relative scores.
+            Four steps. One score.
           </h3>
 
           <ol style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: '16px' }}>
@@ -201,7 +219,7 @@ export default async function Phase3Section() {
                   background: '#2c2c2e',
                   border: '1px solid #3a3a3c',
                   borderRadius: '16px',
-                  padding: '24px 28px',
+                  padding: '18px 24px',
                 }}
               >
                 <span
@@ -227,89 +245,65 @@ export default async function Phase3Section() {
                   >
                     {s.title}
                   </h4>
-                  <p style={{ fontSize: '14px', color: '#a1a1a6', lineHeight: 1.6 }}>
+                  <p style={{ fontSize: '14px', color: '#d1d1d6', lineHeight: 1.5, margin: 0 }}>
                     {s.detail}
                   </p>
                 </div>
               </li>
             ))}
           </ol>
-        </div>
-      </div>
 
-      {/* ── DISCLAIMER / FRAMING ── */}
-      <div style={{ background: '#000000', padding: '48px 24px', minHeight: 'calc(100vh - 52px)', display: 'flex', alignItems: 'center' }}>
-        <div style={{ maxWidth: '1200px', margin: '0 auto', width: '100%', textAlign: 'center' }}>
-          <div
+          {/* Muted footer: clarify no future outcome data is used */}
+          <p
             style={{
-              background: '#1d1d1f',
-              border: '1px solid #3a3a3c',
-              borderRadius: '18px',
-              padding: '40px',
+              fontSize: '13px',
+              color: '#9ea1a4',
+              textAlign: 'center',
+              marginTop: '18px',
+              maxWidth: '820px',
+              marginLeft: 'auto',
+              marginRight: 'auto',
             }}
           >
-            <p
-              style={{
-                fontSize: '22px',
-                fontWeight: 600,
-                color: '#f5f5f7',
-                lineHeight: 1.35,
-                marginBottom: '20px',
-              }}
-            >
-              Scores indicate relative likelihood, not certainty.
-            </p>
-            <p style={{ fontSize: '15px', color: '#a1a1a6', lineHeight: 1.7, marginBottom: '28px' }}>
-              Phase 3 outputs are relative — a high score means a cluster shows patterns
-              historically associated with sustained growth among its peers, based solely on
-              observable early-stage signals. The system makes no forecasts or investment
-              recommendations.
-            </p>
-            <div
-              style={{
-                borderTop: '1px solid #3a3a3c',
-                paddingTop: '20px',
-                display: 'flex',
-                justifyContent: 'center',
-                gap: '32px',
-                flexWrap: 'wrap',
-              }}
-            >
-              {[
-                { label: 'Output format', value: 'Parquet → JSON' },
-                { label: 'Score range', value: '0 – 1 (relative)' },
-                { label: 'Data constraint', value: 'Early-stage only' },
-              ].map((m) => (
-                <div key={m.label} style={{ textAlign: 'center' }}>
-                  <p style={{ fontSize: '11px', color: '#a1a1a6', letterSpacing: '0.05em', textTransform: 'uppercase', marginBottom: '4px' }}>
-                    {m.label}
-                  </p>
-                  <p style={{ fontSize: '14px', fontWeight: 500, color: '#a1a1a6' }}>
-                    {m.value}
-                  </p>
-                </div>
-              ))}
-            </div>
-          </div>
+            No future outcome data is used at any step.
+          </p>
         </div>
       </div>
 
-      {/* ── SCORING RESULTS ── */}
-      {phase3Result.success && phase3Result.data && (
-        <div
-          style={{
-            background: '#000000',
-            padding: '48px 24px',
-            minHeight: 'calc(100vh - 52px)',
-            display: 'flex',
-            alignItems: 'center',
-          }}
-        >
-          <div style={{ maxWidth: '1200px', margin: '0 auto', width: '100%' }}>
-            <Phase3ScoringSummary summary={phase3Result.data} />
-          </div>
+      {/* ── SCORE INTERPRETATION ── */}
+      <div id="phase3-score-interpretation" style={{ background: '#000000', padding: '48px 24px', minHeight: 'calc(100vh - 52px)', display: 'flex', alignItems: 'center' }}>
+        <div style={{ maxWidth: '1200px', margin: '0 auto', width: '100%' }}>
+          <ScoreInterpretationSection />
         </div>
-      )}
+      </div>
+
+      {/* ── RESULTS / OUTPUTS ── */}
+      <div id="phase3-outputs" style={{ background: '#000000', padding: '48px 24px', minHeight: 'calc(100vh - 52px)', display: 'flex', alignItems: 'center' }}>
+        <div style={{ maxWidth: '1200px', margin: '0 auto', width: '100%' }}>
+          {phase3Result.success && phase3Result.data ? (
+            <LeaderboardTable
+              leaderboard={phase3Result.data.leaderboard}
+              displayLimit={10}
+            />
+          ) : (
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '48px 0' }}>
+              <p style={{ fontSize: 14, color: '#6e6e73', textAlign: 'center' }}>
+                Leaderboard not yet available. Run the Phase 3 notebook to generate outputs.
+              </p>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* ── CLUSTER INTERPRETATION ── */}
+      <div id="phase3-semantic-search">
+        <PseudoSemanticSection />
+      </div>
+
+      {/* ── CLOSING — Limitations & Applications ── */}
+      <div id="phase3-closing">
+        <Phase3ClosingSection />
+      </div>
 
       {/* SectionNav removed */}
     </section>

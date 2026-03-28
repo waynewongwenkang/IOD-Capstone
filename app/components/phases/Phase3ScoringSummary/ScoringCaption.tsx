@@ -21,7 +21,7 @@ export default function ScoringCaption({ windowYears }: Props) {
     <p
       style={{
         fontSize: 12,
-        color: '#6e6e73',
+        color: '#a1a1a6',
         lineHeight: 1.65,
         textAlign: 'center',
         maxWidth: 680,

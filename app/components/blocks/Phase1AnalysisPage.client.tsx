@@ -21,30 +21,22 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  Tooltip,
-  ResponsiveContainer,
-  CartesianGrid,
-  LineChart,
-  Line,
-  Brush,
-  ReferenceLine,
-  ReferenceDot,
-  Cell,
+  Bar, BarChart, Brush, CartesianGrid, Cell, Line, LineChart, ReferenceLine,
+  ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts';
-import { getCpcDisplayLabel } from '../../../constants/cpcLabels';
+import { getCpcDisplayLabel } from '@/constants/cpcLabels';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
-interface GrowthPoint { year: number; count: number; }
+interface GrowthPoint {
+  year: number;
+  count: number;
+}
+
 interface ClusterInput {
   clusterId: number;
   clusterName: string;
   totalPatents: number;
-  startYear?: number;
   endYear?: number;
   growthSeries?: GrowthPoint[];
 }
@@ -137,19 +129,19 @@ function KpiStat({
       style={{
         display: 'flex',
         flexDirection: 'column',
-        gap: 3,
-        flex: '1 1 0',
+        gap: 2,
+        flex: '0 0 auto',
         minWidth: 0,
-        padding: '13px 16px',
+        padding: '6px 16px',
         borderRight: last ? 'none' : '1px solid #3a3a3c',
       }}
     >
-      <span style={{ fontSize: 10, color: '#6e6e73', letterSpacing: '0.08em', textTransform: 'uppercase', whiteSpace: 'nowrap' }}>
+      <span style={{ fontSize: 10, color: '#a1a1a6', letterSpacing: '0.08em', textTransform: 'uppercase', whiteSpace: 'nowrap' }}>
         {label}
       </span>
       <span
         style={{
-          fontSize: 18,
+          fontSize: 16,
           fontWeight: 700,
           color: color ?? '#f5f5f7',
           letterSpacing: '-0.02em',
@@ -162,7 +154,7 @@ function KpiStat({
         {value}
       </span>
       {sub && (
-        <span style={{ fontSize: 10, color: '#6e6e73', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{sub}</span>
+        <span style={{ fontSize: 10, color: '#9aa0a6', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{sub}</span>
       )}
     </div>
   );
@@ -191,11 +183,11 @@ function PatentRow({ patent }: { patent: DrilldownPatent }) {
         tabIndex={0}
         onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && setOpen((p) => !p)}
       >
-        <span style={{ color: '#6e6e73', fontSize: 11, paddingTop: 2, fontVariantNumeric: 'tabular-nums' }}>{patent.year}</span>
+        <span style={{ color: '#a1a1a6', fontSize: 11, paddingTop: 2, fontVariantNumeric: 'tabular-nums' }}>{patent.year}</span>
         <span style={{ color: '#f5f5f7', fontSize: 12, lineHeight: 1.45 }}>{patent.title || '(no title)'}</span>
         <span
           style={{
-            color: '#6e6e73',
+            color: '#a1a1a6',
             fontSize: 11,
             paddingTop: 2,
             display: '-webkit-box',
@@ -217,14 +209,14 @@ function PatentRow({ patent }: { patent: DrilldownPatent }) {
         <div style={{ marginTop: 8, padding: '10px 12px', background: '#0b0b0d', borderRadius: 8, display: 'flex', flexDirection: 'column', gap: 8 }}>
           {patent.abstract && (
             <div>
-              <div style={{ fontSize: 11, color: '#6e6e73', letterSpacing: '0.08em', textTransform: 'uppercase' }}>Abstract</div>
+              <div style={{ fontSize: 11, color: '#a1a1a6', letterSpacing: '0.08em', textTransform: 'uppercase' }}>Abstract</div>
               <p style={{ fontSize: 12, color: '#a1a1a6', lineHeight: 1.6, margin: '4px 0 0' }}>{patent.abstract}</p>
             </div>
           )}
           {cpcStr && (
             <div>
-              <div style={{ fontSize: 11, color: '#6e6e73', letterSpacing: '0.08em', textTransform: 'uppercase' }}>CPC codes</div>
-              <div style={{ fontSize: 11, color: '#6e6e73', margin: '4px 0 0', lineHeight: 1.5 }}>
+              <div style={{ fontSize: 11, color: '#a1a1a6', letterSpacing: '0.08em', textTransform: 'uppercase' }}>CPC codes</div>
+              <div style={{ fontSize: 11, color: '#a1a1a6', margin: '4px 0 0', lineHeight: 1.5 }}>
                 {(() => {
                   // render tokens with labels
                   const tokens = (() => {
@@ -249,7 +241,7 @@ function PatentRow({ patent }: { patent: DrilldownPatent }) {
               </div>
             </div>
           )}
-          <span style={{ fontSize: 11, color: '#3a3a3c', fontVariantNumeric: 'tabular-nums' }}>Patent ID: {patent.patent_id}</span>
+          <span style={{ fontSize: 11, color: '#9aa0a6', fontVariantNumeric: 'tabular-nums' }}>Patent ID: {patent.patent_id}</span>
         </div>
       )}
     </div>
@@ -272,6 +264,9 @@ function LineTooltip({
   clusterAllTimeMap: Record<number, number>;
 }) {
   if (!active || !payload?.length) return null;
+  // `orderedClusterIds` is accepted for API stability but not used in this
+  // tooltip implementation; reference it to satisfy unused-variable checks.
+  void orderedClusterIds;
   const yr = Number(label);
   const yt = yearTotals[yr];
   // Year-based previous-year lookup — robust to non-contiguous year series
@@ -306,11 +301,11 @@ function LineTooltip({
   return (
     <div style={{ background: '#1d1d1f', border: '1px solid #3a3a3c', borderRadius: 10, fontSize: 12, padding: '8px 10px', color: '#f5f5f7', minWidth: 190 }}>
       <div style={{ color: '#a1a1a6', marginBottom: 6 }}>{label}</div>
-      {yt && (
-        <div style={{ fontSize: 11, color: '#6e6e73', marginBottom: 6, borderBottom: '1px solid #3a3a3c', paddingBottom: 6 }}>
-          All clusters · <span style={{ color: '#a1a1a6', fontVariantNumeric: 'tabular-nums' }}>{fmt(yt)}</span> patents
-        </div>
-      )}
+            {yt && (
+              <div style={{ fontSize: 11, color: '#9aa0a6', marginBottom: 6, borderBottom: '1px solid #3a3a3c', paddingBottom: 6 }}>
+                All clusters · <span style={{ color: '#9aa0a6', fontVariantNumeric: 'tabular-nums' }}>{fmt(yt)}</span> patents
+              </div>
+            )}
       {uniquePayload.map((p) => {
         const cid = p.dataKey.startsWith('c') ? parseInt(p.dataKey.slice(1), 10) : NaN;
         const color = (!isNaN(cid) && colorMap.get(cid)) || '#a1a1a6';
@@ -332,13 +327,59 @@ function LineTooltip({
                 </span>
               </div>
               {share !== null && (
-                <span style={{ color: '#6e6e73', fontSize: 11, fontVariantNumeric: 'tabular-nums' }}>{share.toFixed(1)}% share</span>
+                <span style={{ color: '#9aa0a6', fontSize: 11, fontVariantNumeric: 'tabular-nums' }}>{share.toFixed(1)}% share</span>
               )}
             </div>
           </div>
         );
       })}
     </div>
+  );
+}
+
+// ─── Wrapped Y-axis tick for the ranking horizontal bar chart ─────────────
+// Splits long labels into up to 3 lines so nothing is ever clipped.
+// Uses absolute dy offsets from y so lines are always centred on the row.
+const LINE_H = 13; // px between lines (matches fontSize 11)
+function wrapLabel(label: string): string[] {
+  // Try to split into ≤3 word-boundary segments of roughly equal length
+  const words = label.split(' ');
+  if (words.length <= 3) return [label]; // short enough as one line
+  // Target: split into 2 lines first, then 3 if either line is still very long
+  const half = Math.ceil(words.length / 2);
+  const l1 = words.slice(0, half).join(' ');
+  const l2 = words.slice(half).join(' ');
+  if (l1.length <= 30 && l2.length <= 30) return [l1, l2];
+  // 3 lines
+  const third = Math.ceil(words.length / 3);
+  return [
+    words.slice(0, third).join(' '),
+    words.slice(third, third * 2).join(' '),
+    words.slice(third * 2).join(' '),
+  ].filter(Boolean);
+}
+function YAxisTickWrap(props: {
+  x?: number; y?: number; payload?: { value: string };
+}) {
+  const { x = 0, y = 0, payload } = props;
+  const label = payload?.value ?? '';
+  const lines = wrapLabel(label);
+  if (lines.length === 1) {
+    return (
+      <text x={x} y={y} fill="#D1D5DB" fontSize={11} textAnchor="end" dominantBaseline="middle">
+        {label}
+      </text>
+    );
+  }
+  // Centre the line block on y
+  const totalH = (lines.length - 1) * LINE_H;
+  const startDy = -(totalH / 2);
+  return (
+    <text x={x} y={y} fill="#D1D5DB" fontSize={11} textAnchor="end" dominantBaseline="middle">
+      {lines.map((line, i) => (
+        <tspan key={i} x={x} dy={i === 0 ? startDy : LINE_H}>{line}</tspan>
+      ))}
+    </text>
   );
 }
 
@@ -802,7 +843,7 @@ export default function Phase1AnalysisPage({ clusters, showLegend = true }: Prop
       return {
         clusterId: c.clusterId,
         fullName: c.clusterName,
-        name: c.clusterName.length > 30 ? c.clusterName.slice(0, 30).trimEnd() + '…' : c.clusterName,
+        name: c.clusterName.length > 40 ? c.clusterName.slice(0, 40).trimEnd() + '…' : c.clusterName,
         allTime: all,
         rangeCount: rangeCnt,
         restCount: Math.max(0, all - rangeCnt),
@@ -897,7 +938,7 @@ export default function Phase1AnalysisPage({ clusters, showLegend = true }: Prop
 
   // ── Render ─────────────────────────────────────────────────────────────────
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 12, flex: 1, minHeight: 0 }}>
 
       {/* ── SECTION 1: SUMMARY — full width single card ───── */}
       <div
@@ -905,15 +946,15 @@ export default function Phase1AnalysisPage({ clusters, showLegend = true }: Prop
           background: '#1d1d1f',
           border: '1px solid #3a3a3c',
           borderRadius: 16,
-          padding: '16px 18px',
+          padding: '12px 14px',
           display: 'flex',
           flexDirection: 'column',
-          gap: 12,
+          gap: 6,
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
           <div>
-            <div style={{ fontSize: 11, color: '#6e6e73', letterSpacing: '0.1em', textTransform: 'uppercase', marginBottom: 3 }}>
+            <div style={{ fontSize: 11, color: '#a1a1a6', letterSpacing: '0.1em', textTransform: 'uppercase', marginBottom: 3 }}>
               Selected cluster
             </div>
             <div style={{ fontSize: 20, fontWeight: 700, color: '#f5f5f7', letterSpacing: '-0.01em', lineHeight: 1.2 }}>
@@ -933,46 +974,36 @@ export default function Phase1AnalysisPage({ clusters, showLegend = true }: Prop
           </div>
         </div>
 
-        {/* KPI rows — primary and secondary */}
-          {/* KPI row 1 */}
-          <div style={{ display: 'flex', background: '#0e0e10', border: '1px solid #3a3a3c', borderRadius: 12, overflow: 'hidden' }}>
-            <KpiStat label="Range patents" value={kpi ? fmt(kpi.rangeCount) : '—'} sub={kpi ? `of ${fmt(kpi.allTimeCount)} all-time` : undefined} />
-            <KpiStat label="Share" value={kpi && kpi.sharePct !== null ? `${kpi.sharePct.toFixed(1)}%` : '—'} sub="of all clusters" color="#2997ff" />
-            <KpiStat label="Peak year" value={kpi && kpi.peakYear !== null ? String(kpi.peakYear) : '—'} sub="within range" />
-            <KpiStat label="All-time" value={kpi ? fmt(kpi.allTimeCount) : '—'} sub="total patents" last />
-          </div>
-
-          {/* KPI row 2 — Early Avg / Later Avg / Change */}
-          <div style={{ display: 'flex', background: '#0e0e10', border: '1px solid #3a3a3c', borderRadius: 12, overflow: 'hidden' }}>
-            {/* Early Avg */}
-            <KpiStat
-              label="Early Avg"
-              value={windowComparison ? `${fmt(Math.round(windowComparison.earlyAvg))} /yr` : '—'}
-              sub={windowComparison ? (windowComparison.earlyYears.length > 1 ? `${windowComparison.earlyYears[0]}–${windowComparison.earlyYears[windowComparison.earlyYears.length - 1]}` : String(windowComparison.earlyYears[0])) : undefined}
-            />
-
-            {/* Later Avg */}
-            <KpiStat
-              label="Later Avg"
-              value={windowComparison && windowComparison.lateYears.length ? `${fmt(Math.round(windowComparison.lateAvg))} /yr` : '—'}
-              sub={windowComparison ? (windowComparison.lateYears.length > 1 ? `${windowComparison.lateYears[0]}–${windowComparison.lateYears[windowComparison.lateYears.length - 1]}` : (windowComparison.lateYears.length === 1 ? String(windowComparison.lateYears[0]) : undefined)) : undefined}
-              color={windowComparison && windowComparison.lateYears.length ? undefined : '#a1a1a6'}
-            />
-
-            {/* Change */}
-            <KpiStat
-              label="Change"
-              value={windowComparison && windowComparison.pct !== null && Number.isFinite(windowComparison.pct) ? fmtPct(windowComparison.pct * 100) : '—'}
-              sub={windowComparison ? 'Early → Later' : undefined}
-              color={windowComparison?.color}
-              last
-            />
-          </div>
+        {/* KPI grid — seven metrics laid out in a 7-column grid for even spacing */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0,1fr))', background: '#0e0e10', border: '1px solid #3a3a3c', borderRadius: 12, overflowX: 'auto', gap: 8, padding: '6px' }}>
+          <KpiStat label="Range patents" value={kpi ? fmt(kpi.rangeCount) : '—'} sub={kpi ? `of ${fmt(kpi.allTimeCount)} total patents` : undefined} />
+          <KpiStat label="Share" value={kpi && kpi.sharePct !== null ? `${kpi.sharePct.toFixed(1)}%` : '—'} sub="of all clusters" color="#2997ff" />
+          <KpiStat label="Peak year" value={kpi && kpi.peakYear !== null ? String(kpi.peakYear) : '—'} sub="within range" />
+          <KpiStat label="All-time patents" value={kpi ? fmt(kpi.allTimeCount) : '—'} sub="total patents" />
+          <KpiStat
+            label="Early period avg"
+            value={windowComparison ? `${fmt(Math.round(windowComparison.earlyAvg))} /yr` : '—'}
+            sub={windowComparison ? (windowComparison.earlyYears.length > 1 ? `${windowComparison.earlyYears[0]}–${windowComparison.earlyYears[windowComparison.earlyYears.length - 1]}` : String(windowComparison.earlyYears[0])) : undefined}
+          />
+          <KpiStat
+            label="Later period avg"
+            value={windowComparison && windowComparison.lateYears.length ? `${fmt(Math.round(windowComparison.lateAvg))} /yr` : '—'}
+            sub={windowComparison ? (windowComparison.lateYears.length > 1 ? `${windowComparison.lateYears[0]}–${windowComparison.lateYears[windowComparison.lateYears.length - 1]}` : (windowComparison.lateYears.length === 1 ? String(windowComparison.lateYears[0]) : undefined)) : undefined}
+            color={windowComparison && windowComparison.lateYears.length ? undefined : '#a1a1a6'}
+          />
+          <KpiStat
+            label="Change"
+            value={windowComparison && windowComparison.pct !== null && Number.isFinite(windowComparison.pct) ? fmtPct(windowComparison.pct * 100) : '—'}
+            sub={windowComparison ? 'selected window' : undefined}
+            color={windowComparison?.color}
+            last
+          />
+        </div>
 
         {/* Top TF-IDF terms */}
         {drilldown?.topTerms && drilldown.topTerms.length > 0 && (
           <div>
-            <div style={{ fontSize: 11, color: '#6e6e73', letterSpacing: '0.08em', textTransform: 'uppercase', marginBottom: 8 }}>
+            <div style={{ fontSize: 11, color: '#a1a1a6', letterSpacing: '0.08em', textTransform: 'uppercase', marginBottom: 8 }}>
               Top TF-IDF terms
             </div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
@@ -986,8 +1017,16 @@ export default function Phase1AnalysisPage({ clusters, showLegend = true }: Prop
         )}
       </div>
 
+      {/* ── INSIGHT BLOCK ── */}
+      <div style={{ padding: '4px 2px 0', maxWidth: 860 }}>
+        <span style={{ fontSize: 12, fontWeight: 600, color: '#e5e5e7', letterSpacing: '0.02em' }}>Ranking pattern</span>
+        <p style={{ margin: '4px 0 0', fontSize: 13, color: '#c7cfdb', lineHeight: 1.75 }}>
+          Broad Technological Applications remains the dominant cluster across the observed period, while Organic Composition Processing and Separation starts as a leading cluster but loses relative rank over time.
+        </p>
+      </div>
+
       {/* ── SECTION 2: ANALYSIS — two-column row (left: growth chart, right: ranking/CPC) ───── */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1.98fr 1.32fr', gap: 16, marginTop: 8 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: '1.98fr 1.32fr', gap: 16, marginTop: 0, flex: 1, gridTemplateRows: '1fr', minHeight: 0 }}>
         {/* LEFT: Patent Growth Chart (moved here) */}
         <div
           style={{
@@ -999,19 +1038,20 @@ export default function Phase1AnalysisPage({ clusters, showLegend = true }: Prop
             flexDirection: 'column',
             gap: 14,
             position: 'relative',
+            minHeight: 0,
           }}
           className="phase1-growth-chart"
         >
           {/* Header */}
           <div>
-            <div style={{ fontSize: 11, color: '#6e6e73', letterSpacing: '0.1em', textTransform: 'uppercase', marginBottom: 4 }}>
+            <div style={{ fontSize: 11, color: '#a1a1a6', letterSpacing: '0.1em', textTransform: 'uppercase', marginBottom: 4 }}>
               Patent Growth by Cluster
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
               <div style={{ fontSize: 16, fontWeight: 600, color: '#f5f5f7', letterSpacing: '-0.01em' }}>
                 Top {topN} technology clusters by total patents
               </div>
-              <div style={{ fontSize: 12, color: '#6e6e73' }}>Displayed over selected window: <span style={{ color: '#2997ff' }}>{rangeLabel}</span></div>
+              <div style={{ fontSize: 12, color: '#a1a1a6' }}>Displayed over selected window: <span style={{ color: '#2997ff' }}>{rangeLabel}</span></div>
             </div>
           </div>
 
@@ -1019,7 +1059,7 @@ export default function Phase1AnalysisPage({ clusters, showLegend = true }: Prop
           <div style={{ position: 'absolute', top: 24, right: 20, zIndex: 20, pointerEvents: 'none' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, pointerEvents: 'auto' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                <span style={{ fontSize: 11, color: '#6e6e73', whiteSpace: 'nowrap' }}>Top</span>
+                <span style={{ fontSize: 11, color: '#a1a1a6', whiteSpace: 'nowrap' }}>Top</span>
                 {([5, 10] as const).map((n) => (
                   <button
                     key={n}
@@ -1043,13 +1083,13 @@ export default function Phase1AnalysisPage({ clusters, showLegend = true }: Prop
             </div>
           </div>
 
-          {/* Chart container */}
-          <div style={{ height: 300 }} onMouseUp={handleBrushCommit} onTouchEnd={handleBrushCommit}>
+          {/* Chart container — stretches to fill available card height */}
+          <div style={{ flex: 1, minHeight: 0, overflow: 'visible' }} onMouseUp={handleBrushCommit} onTouchEnd={handleBrushCommit}>
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={chartData} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
                 <CartesianGrid stroke="#262626" strokeDasharray="3 3" />
-                <XAxis dataKey="year" tick={{ fill: '#a1a1a6', fontSize: 11 }} />
-                <YAxis tick={{ fill: '#a1a1a6', fontSize: 11 }} width={48} />
+                <XAxis dataKey="year" tick={{ fill: '#D1D5DB', fontSize: 12 }} />
+                <YAxis tick={{ fill: '#D1D5DB', fontSize: 12 }} width={48} />
                 <Tooltip content={(props) => (
                   <LineTooltip
                     active={props.active}
@@ -1136,7 +1176,7 @@ export default function Phase1AnalysisPage({ clusters, showLegend = true }: Prop
         </div>
 
         {/* RIGHT: Unified Ranking / CPC panel aligned with growth chart */}
-        <div style={{ background: '#1d1d1f', border: '1px solid #3a3a3c', borderRadius: 16, padding: '18px 18px 12px', display: 'flex', flexDirection: 'column', gap: 8, minWidth: 352 }}>
+        <div style={{ background: '#1d1d1f', border: '1px solid #3a3a3c', borderRadius: 16, padding: '18px 18px 12px', display: 'flex', flexDirection: 'column', gap: 8, minWidth: 352, minHeight: 0 }}>
           {/* Shared shell rows:
               1. Section label
               2. Main title
@@ -1148,7 +1188,7 @@ export default function Phase1AnalysisPage({ clusters, showLegend = true }: Prop
           */}
 
           {/* 1. Section label */}
-          <div style={{ fontSize: 11, color: '#6e6e73', letterSpacing: '0.1em', textTransform: 'uppercase' }}>
+          <div style={{ fontSize: 11, color: '#a1a1a6', letterSpacing: '0.1em', textTransform: 'uppercase' }}>
             {rightPanelTab === 'labels' ? 'Cluster Ranking' : 'CPC Classification'}
           </div>
 
@@ -1158,7 +1198,7 @@ export default function Phase1AnalysisPage({ clusters, showLegend = true }: Prop
           </div>
 
           {/* 3. Subtitle/helper row — reserve same vertical space for both modes */}
-          <div style={{ minHeight: 20, color: '#6e6e73', fontSize: 11 }}>
+          <div style={{ minHeight: 20, color: '#a1a1a6', fontSize: 11 }}>
             {rightPanelTab === 'labels' ? `Ranked across full dataset coverage (${coverageLabel})` : `Displayed over selected window: ${rangeLabel}`}
           </div>
 
@@ -1175,8 +1215,8 @@ export default function Phase1AnalysisPage({ clusters, showLegend = true }: Prop
             </div>
           </div>
 
-          {/* 6. Chart area — fixed height shared across modes */}
-          <div style={{ flex: '0 0 360px' }}>
+          {/* 6. Chart area — stretches to fill available card height */}
+          <div style={{ flex: 1, minHeight: 320, overflow: 'visible' }}>
             {rightPanelTab === 'labels' ? (
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart
@@ -1184,8 +1224,8 @@ export default function Phase1AnalysisPage({ clusters, showLegend = true }: Prop
                   key={`bar-${rankingBasis}-${rankedBarData.map((r) => r.clusterId).join('-')}`}
                   data={rankedBarData}
                   layout="vertical"
-                  margin={{ top: 0, right: 16, left: 0, bottom: 0 }}
-                  barCategoryGap="20%"
+                  margin={{ top: 0, right: 16, left: 8, bottom: 0 }}
+                  barCategoryGap="10%"
                   onClick={(e: { activePayload?: Array<{ payload?: { clusterId?: number } }> } | null) => {
                     // Only treat clicks when in Labels mode — forward to shared selection handler
                     const cid = e?.activePayload?.[0]?.payload?.clusterId;
@@ -1193,8 +1233,8 @@ export default function Phase1AnalysisPage({ clusters, showLegend = true }: Prop
                   }}
                 >
                   <CartesianGrid horizontal={false} stroke="#262626" strokeDasharray="3 3" />
-                  <XAxis type="number" tick={{ fill: '#a1a1a6', fontSize: 10 }} />
-                  <YAxis type="category" dataKey="name" tick={{ fill: '#a1a1a6', fontSize: 11, textAnchor: 'end' }} width={160} tickLine={false} />
+                  <XAxis type="number" tick={{ fill: '#D1D5DB', fontSize: 11 }} />
+                  <YAxis type="category" dataKey="name" width={300} tickLine={false} interval={0} tick={<YAxisTickWrap />} />
                   <Tooltip content={({ active, payload }: { active?: boolean; payload?: Array<{ payload?: any }> }) => {
                     if (!active || !payload?.length) return null;
                     const d = payload[0].payload;
@@ -1208,7 +1248,7 @@ export default function Phase1AnalysisPage({ clusters, showLegend = true }: Prop
                           <div style={{ color: '#f5f5f7', marginBottom: 6 }}>{d?.fullName}</div>
                           <div style={{ color: '#a1a1a6', fontSize: 11, marginBottom: 6 }}>All-time · <span style={{ color: '#a1a1a6', fontVariantNumeric: 'tabular-nums' }}>{fmt(all)}</span></div>
                           <div style={{ color: '#2997ff', fontVariantNumeric: 'tabular-nums', fontWeight: 700 }}>{fmt(rc)} patents</div>
-                          <div style={{ color: '#6e6e73', fontSize: 11 }}>{pct.toFixed(1)}% of cluster all-time total</div>
+                          <div style={{ color: '#a1a1a6', fontSize: 11 }}>{pct.toFixed(1)}% of cluster all-time total</div>
                         </div>
                       );
                     }
@@ -1268,10 +1308,10 @@ export default function Phase1AnalysisPage({ clusters, showLegend = true }: Prop
               </ResponsiveContainer>
             ) : (
               drilldownLoading ? (
-                <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#6e6e73', fontSize: 12 }}>Loading…</div>
+                <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#9aa0a6', fontSize: 12 }}>Loading…</div>
                   ) : cpcChartData.length > 0 ? (
                 <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={cpcChartData} layout="vertical" margin={{ top: 0, right: 20, left: 0, bottom: 0 }} barCategoryGap="18%">
+                  <BarChart data={cpcChartData} layout="vertical" margin={{ top: 0, right: 20, left: 0, bottom: 0 }} barCategoryGap="10%">
                     <CartesianGrid horizontal={false} stroke="#262626" strokeDasharray="3 3" />
                     <XAxis type="number" tick={{ fill: '#a1a1a6', fontSize: 10 }} />
                     <YAxis type="category" dataKey="name" tick={{ fill: '#a1a1a6', fontSize: 11 }} width={42} />
@@ -1287,7 +1327,7 @@ export default function Phase1AnalysisPage({ clusters, showLegend = true }: Prop
                           <div style={{ color: '#f5f5f7', marginBottom: 6, lineHeight: 1.3 }}>{d?.fullLabel ?? d?.name}</div>
                           <div style={{ color: '#a1a1a6', fontSize: 11, marginBottom: 6 }}>All-time · <span style={{ color: '#a1a1a6', fontVariantNumeric: 'tabular-nums' }}>{fmt(all)}</span></div>
                           <div style={{ color: '#30d158', fontVariantNumeric: 'tabular-nums', fontWeight: 700 }}>{fmt(rc)} patents</div>
-                          <div style={{ color: '#6e6e73', fontSize: 11 }}>{pct.toFixed(1)}% of all-time</div>
+                          <div style={{ color: '#a1a1a6', fontSize: 11 }}>{pct.toFixed(1)}% of all-time</div>
                         </div>
                       );
                     }} />
@@ -1315,7 +1355,7 @@ export default function Phase1AnalysisPage({ clusters, showLegend = true }: Prop
               ) : (
                 <div style={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 8, padding: '16px', textAlign: 'center' }}>
                   <span style={{ fontSize: 12, color: '#a1a1a6', lineHeight: 1.6 }}>CPC classification unavailable for current selection</span>
-                  <span style={{ display: 'inline-block', fontSize: 11, color: '#6e6e73', background: '#1d1d1f', border: '1px solid #3a3a3c', borderRadius: 980, padding: '3px 10px' }}>Try widening the range</span>
+                  <span style={{ display: 'inline-block', fontSize: 11, color: '#a1a1a6', background: '#1d1d1f', border: '1px solid #3a3a3c', borderRadius: 980, padding: '3px 10px' }}>Try widening the range</span>
                 </div>
               )
             )}
@@ -1330,7 +1370,7 @@ export default function Phase1AnalysisPage({ clusters, showLegend = true }: Prop
               })
             ) : (
               // Labels mode footer placeholder (keeps spacing consistent)
-              <div style={{ color: '#6e6e73', fontSize: 11 }}>{/* placeholder */}</div>
+              <div style={{ color: '#a1a1a6', fontSize: 11 }}>{/* placeholder */}</div>
             )}
           </div>
         </div>
@@ -1349,9 +1389,9 @@ export default function Phase1AnalysisPage({ clusters, showLegend = true }: Prop
           <div style={{ width: '90%', maxWidth: 1100, maxHeight: '88vh', overflow: 'auto', background: '#1d1d1f', border: '1px solid #3a3a3c', borderRadius: 12, padding: 20, boxShadow: '0 8px 40px rgba(0,0,0,0.6)' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12, gap: 12 }}>
               <div>
-                <div style={{ fontSize: 11, color: '#6e6e73', letterSpacing: '0.08em', textTransform: 'uppercase' }}>Sample patents</div>
-                <div style={{ fontSize: 16, fontWeight: 700, color: '#f5f5f7' }}>{drilldown?.clusterName ?? selectedCluster?.clusterName ?? '—'} · {rangeLabel}</div>
-                <div style={{ fontSize: 11, color: '#6e6e73', marginTop: 6 }}>up to 10 random patents</div>
+                <div style={{ fontSize: 11, color: '#a1a1a6', letterSpacing: '0.08em', textTransform: 'uppercase' }}>Sample patents</div>
+                  <div style={{ fontSize: 16, fontWeight: 700, color: '#f5f5f7' }}>{drilldown?.clusterName ?? selectedCluster?.clusterName ?? '—'} · {rangeLabel}</div>
+                  <div style={{ fontSize: 11, color: '#a1a1a6', marginTop: 6 }}>up to 10 random patents</div>
               </div>
                 <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                   {/* Year filter dropdown + load button */}
@@ -1385,9 +1425,9 @@ export default function Phase1AnalysisPage({ clusters, showLegend = true }: Prop
 
             {/* Table header */}
             <div style={{ display: 'grid', gridTemplateColumns: '56px 1fr 72px 28px', gap: 12, paddingBottom: 8, borderBottom: '1px solid #3a3a3c', marginBottom: 8 }}>
-              <span style={{ fontSize: 10, color: '#6e6e73', letterSpacing: '0.08em', textTransform: 'uppercase' }}>Year</span>
-              <span style={{ fontSize: 10, color: '#6e6e73', letterSpacing: '0.08em', textTransform: 'uppercase' }}>Title</span>
-              <span style={{ fontSize: 10, color: '#6e6e73', letterSpacing: '0.08em', textTransform: 'uppercase' }}>CPC</span>
+              <span style={{ fontSize: 10, color: '#a1a1a6', letterSpacing: '0.08em', textTransform: 'uppercase' }}>Year</span>
+              <span style={{ fontSize: 10, color: '#a1a1a6', letterSpacing: '0.08em', textTransform: 'uppercase' }}>Title</span>
+              <span style={{ fontSize: 10, color: '#a1a1a6', letterSpacing: '0.08em', textTransform: 'uppercase' }}>CPC</span>
               <span />
             </div>
 
@@ -1402,7 +1442,7 @@ export default function Phase1AnalysisPage({ clusters, showLegend = true }: Prop
 
             {/* Content: samplesPool (paginated) or fallback */}
             {(() => {
-              if (modalLoading) return <div style={{ padding: '24px 0', textAlign: 'center', color: '#6e6e73', fontSize: 13 }}>Loading patents…</div>;
+              if (modalLoading) return <div style={{ padding: '24px 0', textAlign: 'center', color: '#9aa0a6', fontSize: 13 }}>Loading patents…</div>;
               const patents = samplesPool.length > 0 ? samplesPool : ((drilldown?.samplePatents?.length ?? 0) > 0 ? drilldown!.samplePatents : fallbackPatents);
               if (patents.length > 0) {
                 // paginate
@@ -1419,7 +1459,7 @@ export default function Phase1AnalysisPage({ clusters, showLegend = true }: Prop
                           disabled={modalPage <= 1}
                           style={{ background: 'transparent', border: '1px solid #3a3a3c', color: '#a1a1a6', padding: '6px 10px', borderRadius: 8, cursor: 'pointer' }}
                         >Prev</button>
-                        <div style={{ color: '#6e6e73', padding: '6px 10px', borderRadius: 8 }}>{modalPage} / {Math.ceil(patents.length / SAMPLES_PER_PAGE)}</div>
+                        <div style={{ color: '#a1a1a6', padding: '6px 10px', borderRadius: 8 }}>{modalPage} / {Math.ceil(patents.length / SAMPLES_PER_PAGE)}</div>
                         <button
                           onClick={() => setModalPage((s) => Math.min(Math.ceil(patents.length / SAMPLES_PER_PAGE), s + 1))}
                           disabled={modalPage >= Math.ceil(patents.length / SAMPLES_PER_PAGE)}
@@ -1433,7 +1473,7 @@ export default function Phase1AnalysisPage({ clusters, showLegend = true }: Prop
               return (
                 <div style={{ padding: '32px 0', textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
                   <span style={{ fontSize: 13, color: '#a1a1a6' }}>No patent samples found for this selection.</span>
-                  <span style={{ fontSize: 11, color: '#6e6e73' }}>Try selecting a different cluster or widening the range.</span>
+                  <span style={{ fontSize: 11, color: '#9aa0a6' }}>Try selecting a different cluster or widening the range.</span>
                 </div>
               );
             })()}

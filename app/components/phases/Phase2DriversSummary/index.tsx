@@ -24,9 +24,15 @@ import dynamic from 'next/dynamic';
 import type { Phase2Summary } from '@/types';
 import ModelPerformanceCards from './ModelPerformanceCards';
 import HypothesisTestsTable from './HypothesisTestsTable';
+import HypothesisSummaryPanel from './HypothesisSummaryPanel';
 
 const CoefficientsChart = dynamic(
   () => import('./CoefficientsChart.client'),
+  { ssr: false }
+);
+
+const AnchorResultsChart = dynamic(
+  () => import('./AnchorResultsChart.client'),
   { ssr: false }
 );
 
@@ -41,7 +47,7 @@ const CARD_BG = '#2c2c2e';
 const BORDER = '#3a3a3c';
 const TEXT_PRIMARY = '#f5f5f7';
 const TEXT_SECONDARY = '#a1a1a6';
-const TEXT_MUTED = '#6e6e73';
+const TEXT_MUTED = '#a1a1a6';
 const PHASE2_COLOR = '#ffd60a';  // Apple yellow — Phase 2 accent
 
 // ── Stat card ─────────────────────────────────────────────────────────────────
@@ -140,6 +146,8 @@ export default function Phase2DriversSummary({ summary }: Phase2DriversSummaryPr
     modelCoefficients,
     modelPerformance,
     hypothesisTests,
+    hypothesisSummary,
+    anchorResults,
   } = summary;
 
   const survivalRate =
@@ -185,13 +193,51 @@ export default function Phase2DriversSummary({ summary }: Phase2DriversSummaryPr
         <ModelPerformanceCards performance={modelPerformance} />
       </Section>
 
-      {/* ── 4. Hypothesis tests ───────────────────────────────────────────── */}
+      {/* ── 4. Hypothesis tests (legacy) ─────────────────────────────────── */}
       <Section
         title="Hypothesis Tests"
         subtitle="Statistical significance of each early-stage feature on the Survival outcome. Features marked *** are significant at p < 0.01."
       >
         <HypothesisTestsTable hypothesisTests={hypothesisTests} />
       </Section>
+
+      {/* ── 5. Rules of the Game (hypothesis summary) ─────────────────────── */}
+      {hypothesisSummary && hypothesisSummary.length > 0 && (
+        <div
+          style={{
+            background: SURFACE,
+            border: `1px solid ${BORDER}`,
+            borderRadius: 18,
+            padding: '28px 24px',
+          }}
+        >
+          <Section
+            title="Rules of the Game"
+            subtitle="Stability classification for each early-stage signal across all 40 anchor years. Universal drivers hold across time; Conditional drivers depend on context; Weak / Noise signals are inconsistent."
+          >
+            <HypothesisSummaryPanel rows={hypothesisSummary} />
+          </Section>
+        </div>
+      )}
+
+      {/* ── 6. Historical Signal Explorer (anchor results) ────────────────── */}
+      {anchorResults && anchorResults.length > 0 && (
+        <div
+          style={{
+            background: SURFACE,
+            border: `1px solid ${BORDER}`,
+            borderRadius: 18,
+            padding: '28px 24px',
+          }}
+        >
+          <Section
+            title="Historical Signal Explorer"
+            subtitle="How each early-stage signal's predictive strength evolved across 40 rolling anchor years (1976–2015). Stable predictors maintain a consistent coefficient direction over time."
+          >
+            <AnchorResultsChart anchorResults={anchorResults} />
+          </Section>
+        </div>
+      )}
 
     </div>
   );

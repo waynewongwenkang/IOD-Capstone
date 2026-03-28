@@ -1,11 +1,12 @@
-/**
+﻿/**
  * @file ClusterScoreRow.tsx
  * @description Single row in the Phase 3 ranked leaderboard.
  *
- * Displays rank, candidate reference, a colour-coded progress bar for
- * `pred_survival_prob` (0–1), the numeric score, and a confidence badge.
+ * Displays growth_potential_rank, cluster_name, birth_year, top_terms[0],
+ * a colour-coded progress bar for pred_survival_probability (0–1),
+ * the numeric growth_potential_score, and an abbreviated summary_band badge.
  *
- * Colour thresholds for `pred_survival_prob`:
+ * Colour thresholds for pred_survival_probability:
  *   ≥ 0.70  → --success  (#30d158)  High early-signal alignment
  *   0.40–0.69 → --warning (#ffd60a)  Moderate early-signal alignment
  *   < 0.40  → --error   (#ff453a)  Low early-signal alignment
@@ -28,12 +29,31 @@ function scoreColor(prob: number): string {
   return '#ff453a';                   // --error
 }
 
+/** Abbreviated badge label derived from summary_band. */
+function bandBadge(band: string): string {
+  const lower = band.toLowerCase();
+  if (lower.startsWith('high survival')) return 'High';
+  if (lower.startsWith('moderate survival')) return 'Moderate';
+  return 'Low';
+}
+
 export default function ClusterScoreRow({ score }: Props) {
-  const { leaderboardRank, pred_survival_prob, confidence_flag,
-          feature_patent_count, feature_team_size } = score;
-  const pct = Math.round(pred_survival_prob * 100);
-  const color = scoreColor(pred_survival_prob);
-  const isHighConf = confidence_flag.toLowerCase().startsWith('high');
+  const {
+    growth_potential_rank,
+    cluster_name,
+    birth_year,
+    top_terms,
+    pred_survival_probability,
+    growth_potential_score,
+    summary_band,
+  } = score;
+
+  const pct       = Math.round(pred_survival_probability * 100);
+  const color     = scoreColor(pred_survival_probability);
+  const badge     = bandBadge(summary_band);
+  const isHigh    = badge === 'High';
+  const leadTerm  = top_terms?.[0] ?? '';
+  const gps       = Math.round(growth_potential_score * 100);
 
   return (
     <div
@@ -52,31 +72,50 @@ export default function ClusterScoreRow({ score }: Props) {
           minWidth: 28,
           fontSize: 12,
           fontWeight: 700,
-          color: leaderboardRank <= 3 ? color : '#6e6e73',
+          color: growth_potential_rank <= 3 ? color : '#a1a1a6',
           letterSpacing: '0.04em',
           fontFamily: '"SF Mono", "JetBrains Mono", monospace',
           textAlign: 'right',
         }}
       >
-        #{leaderboardRank}
+        #{growth_potential_rank}
       </span>
 
-      {/* Label */}
-      <div style={{ minWidth: 120, flex: '0 0 auto' }}>
-        <span style={{ fontSize: 13, fontWeight: 500, color: '#f5f5f7' }}>
-          Candidate {leaderboardRank}
+      {/* Cluster info */}
+      <div style={{ minWidth: 160, flex: '0 0 auto', overflow: 'hidden' }}>
+        <span
+          style={{
+            fontSize: 13,
+            fontWeight: 500,
+            color: '#f5f5f7',
+            display: 'block',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            whiteSpace: 'nowrap',
+          }}
+        >
+          {cluster_name}
         </span>
         <div style={{ marginTop: 2, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <span style={{ fontSize: 11, color: '#6e6e73' }}>
-            {feature_patent_count} patents
-          </span>
-          <span style={{ fontSize: 11, color: '#6e6e73' }}>
-            team {feature_team_size}
-          </span>
+          <span style={{ fontSize: 11, color: '#a1a1a6' }}>b.{birth_year}</span>
+          {leadTerm && (
+            <span
+              style={{
+                fontSize: 11,
+                color: '#6e6e73',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+                maxWidth: 130,
+              }}
+            >
+              {leadTerm}
+            </span>
+          )}
         </div>
       </div>
 
-      {/* Bar + percentage */}
+      {/* Survival bar + percentage */}
       <div style={{ flex: 1, display: 'flex', alignItems: 'center', gap: 10 }}>
         <div
           style={{
@@ -99,34 +138,49 @@ export default function ClusterScoreRow({ score }: Props) {
         </div>
         <span
           style={{
-            minWidth: 42,
-            textAlign: 'right',
-            fontSize: 13,
-            fontWeight: 700,
+            minWidth: 36,
+            fontSize: 12,
+            fontWeight: 600,
             color,
             fontFamily: '"SF Mono", "JetBrains Mono", monospace',
-            fontVariantNumeric: 'tabular-nums',
+            textAlign: 'right',
           }}
         >
           {pct}%
         </span>
       </div>
 
-      {/* Confidence badge */}
+      {/* GPS composite score */}
+      <span
+        style={{
+          minWidth: 40,
+          fontSize: 12,
+          fontWeight: 700,
+          color: '#f5f5f7',
+          fontFamily: '"SF Mono", "JetBrains Mono", monospace',
+          textAlign: 'right',
+        }}
+      >
+        {gps}
+      </span>
+
+      {/* Band badge */}
       <span
         style={{
           fontSize: 11,
           fontWeight: 600,
-          letterSpacing: '0.03em',
-          color: isHighConf ? '#30d158' : '#ffd60a',
-          background: isHighConf ? 'rgba(48,209,88,0.1)' : 'rgba(255,214,10,0.1)',
-          borderRadius: 980,
-          padding: '3px 10px',
+          color: isHigh ? '#30d158' : '#ffd60a',
+          background: isHigh
+            ? 'rgba(48,209,88,0.1)'
+            : 'rgba(255,214,10,0.1)',
+          borderRadius: 4,
+          padding: '2px 7px',
           whiteSpace: 'nowrap',
-          flexShrink: 0,
+          minWidth: 56,
+          textAlign: 'center',
         }}
       >
-        {isHighConf ? 'High' : 'Limited'}
+        {badge}
       </span>
     </div>
   );

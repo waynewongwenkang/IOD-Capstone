@@ -40,7 +40,7 @@ export default function Home() {
         >
           <p>Patent Technology Evolution — Research Capstone</p>
           <p style={{ marginTop: '4px' }}>
-            Data source: PatentView / USPTO · 9,361,444 patents · 1976–2024
+            Data source: PatentView / USPTO · 9,361,444 patents · 1976–2025
           </p>
         </footer>
       </main>

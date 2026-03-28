@@ -67,14 +67,14 @@ export default function ClusterHistogram({ clusters, limit = 200 }: Props) {
         <ResponsiveContainer width="100%" height="100%">
           <ComposedChart data={prepared} margin={{ top: 8, right: 48, left: 24, bottom: 24 }}>
             <CartesianGrid stroke="#262626" strokeDasharray="3 3" />
-            <XAxis dataKey="rank" ticks={xTicks} tick={{ fill: '#A1A1A6' }} allowDecimals={false} />
-            <YAxis yAxisId="left" tick={{ fill: '#A1A1A6' }} />
+            <XAxis dataKey="rank" ticks={xTicks} tick={{ fill: '#D1D5DB', fontSize: 12 }} allowDecimals={false} />
+            <YAxis yAxisId="left" tick={{ fill: '#D1D5DB', fontSize: 12 }} />
             <YAxis
               yAxisId="right"
               orientation="right"
               tickFormatter={(v) => `${Math.round(Number(v))}%`}
               domain={[0, 100]}
-              tick={{ fill: '#A1A1A6' }}
+              tick={{ fill: '#D1D5DB', fontSize: 12 }}
             />
 
             <Tooltip
@@ -84,7 +84,7 @@ export default function ClusterHistogram({ clusters, limit = 200 }: Props) {
                 const line = payload.find((p: any) => p.dataKey === 'cumulativePct' || p.dataKey === 'cumulative');
                 return (
                   <div style={{ background: '#1d1d1f', border: '1px solid #3a3a3c', borderRadius: 8, padding: 10, color: '#F5F5F7', fontSize: 13 }}>
-                    <div style={{ color: '#A1A1A6', marginBottom: 6 }}>Rank {label}</div>
+                    <div style={{ color: '#D1D5DB', marginBottom: 6 }}>Rank {label}</div>
                     {bar && (
                       <div style={{ display: 'flex', gap: 8, alignItems: 'baseline' }}>
                         <div style={{ width: 10, height: 10, background: paletteColor, borderRadius: 2 }} />
@@ -92,7 +92,7 @@ export default function ClusterHistogram({ clusters, limit = 200 }: Props) {
                       </div>
                     )}
                     {line && (
-                      <div style={{ color: '#A1A1A6', marginTop: 6 }}>Cumulative: <strong>{Number(line.value).toFixed(2)}%</strong></div>
+                      <div style={{ color: '#D1D5DB', marginTop: 6 }}>Cumulative: <strong>{Number(line.value).toFixed(2)}%</strong></div>
                     )}
                   </div>
                 );
@@ -115,7 +115,7 @@ export default function ClusterHistogram({ clusters, limit = 200 }: Props) {
             />
 
             <ReferenceLine y={100} yAxisId="right" stroke="#3a3a3c" strokeDasharray="4 4" />
-            <Legend wrapperStyle={{ color: '#F5F5F7' }} />
+            <Legend wrapperStyle={{ color: '#E5E7EB', fontSize: 13 }} />
           </ComposedChart>
         </ResponsiveContainer>
       </div>

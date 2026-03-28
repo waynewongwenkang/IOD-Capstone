@@ -6,7 +6,7 @@ const nextConfig = {
     tsconfigPath: './tsconfig.json',
   },
   experimental: {
-    serverComponentsExternalPackages: ['pino', 'duckdb'],
+    serverComponentsExternalPackages: ['pino', 'duckdb', '@xenova/transformers'],
   },
   env: {
     NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL,

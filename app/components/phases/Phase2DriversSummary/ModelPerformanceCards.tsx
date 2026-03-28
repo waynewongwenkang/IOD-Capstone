@@ -81,7 +81,7 @@ function MetricBadge({ value, metric }: { value: number; metric: string }) {
           fontWeight: 600,
           letterSpacing: '0.1em',
           textTransform: 'uppercase',
-          color: '#6e6e73',
+          color: '#a1a1a6',
           marginTop: 4,
         }}
       >
@@ -142,7 +142,7 @@ function PerformanceCard({
         >
           {meta.label}
         </span>
-        <span style={{ fontSize: 11, color: '#6e6e73', marginLeft: 4 }}>· {meta.outcome}</span>
+        <span style={{ fontSize: 11, color: '#a1a1a6', marginLeft: 4 }}>· {meta.outcome}</span>
       </div>
 
       {/* Primary metric */}
@@ -176,7 +176,7 @@ function PerformanceCard({
               key={r.metric}
               style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
             >
-              <span style={{ fontSize: 12, color: '#6e6e73' }}>{r.metric}</span>
+              <span style={{ fontSize: 12, color: '#a1a1a6' }}>{r.metric}</span>
               <span
                 style={{
                   fontSize: 13,
@@ -200,7 +200,7 @@ export default function ModelPerformanceCards({ performance }: Props) {
     return (
       <div
         style={{
-          color: '#6e6e73',
+          color: '#a1a1a6',
           fontSize: 13,
           textAlign: 'center',
           padding: '32px 0',

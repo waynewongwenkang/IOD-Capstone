@@ -3,7 +3,8 @@
  * @description Phase 3 scoring header — summary stats panel.
  *
  * Shows total candidates scored, leaderboard size, the early-stage window
- * used for feature extraction, and the confidence tier breakdown.
+ * used for feature extraction, the survival model AUC-ROC, and a count of
+ * top-ranked clusters (summary_band starting with "High survival").
  *
  * Server Component.
  *
@@ -52,7 +53,7 @@ function StatPill({
       >
         {value}
       </span>
-      <span style={{ fontSize: 11, color: '#6e6e73', letterSpacing: '0.02em', textAlign: 'center' }}>
+      <span style={{ fontSize: 11, color: '#a1a1a6', letterSpacing: '0.02em', textAlign: 'center' }}>
         {label}
       </span>
     </div>
@@ -60,19 +61,31 @@ function StatPill({
 }
 
 export default function ScoringHeader({ summary }: Props) {
-  const { totalScored, leaderboard, windowYears, confidenceCounts } = summary;
-  const highConf    = confidenceCounts?.['High Confidence'] ?? 0;
-  const limitedConf = totalScored - highConf;
+  const { totalScored, leaderboard, windowYears, bandCounts, survivalAucRoc } = summary;
+
+  // Count clusters in "High survival" bands
+  const highSurvivalCount = Object.entries(bandCounts ?? {})
+    .filter(([band]) => band.toLowerCase().startsWith('high survival'))
+    .reduce((sum, [, n]) => sum + n, 0);
+  const otherCount = totalScored - highSurvivalCount;
+
+  const aucLabel = survivalAucRoc > 0
+    ? (survivalAucRoc * 100).toFixed(1)
+    : '—';
 
   return (
     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'stretch' }}>
-      <StatPill value={totalScored}           label="Candidates Scored" color="#f5f5f7" />
-      <StatPill value={leaderboard.length}    label="Top Ranked Shown"  color="#2997ff" />
-      <StatPill value={`${windowYears} yrs`} label="Early Window"       color="#a1a1a6" />
-      <StatPill value={highConf}              label="High Confidence"    color="#30d158" />
-      {limitedConf > 0 && (
-        <StatPill value={limitedConf} label="Limited Data" color="#ffd60a" />
+      <StatPill value={totalScored}           label="Candidates Scored"  color="#f5f5f7" />
+      <StatPill value={leaderboard.length}    label="Top Ranked Shown"   color="#2997ff" />
+      <StatPill value={`${windowYears} yrs`} label="Early Window"        color="#a1a1a6" />
+      <StatPill value={highSurvivalCount}     label="High Survival Band"  color="#30d158" />
+      {otherCount > 0 && (
+        <StatPill value={otherCount} label="Other Bands" color="#ffd60a" />
+      )}
+      {survivalAucRoc > 0 && (
+        <StatPill value={`${aucLabel}%`} label="Survival AUC-ROC" color="#2997ff" />
       )}
     </div>
   );
 }
+

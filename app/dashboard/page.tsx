@@ -207,7 +207,7 @@ export default async function DashboardPage() {
         }}
       >
         {/* ── PAGE HEADER ── */}
-        <div style={{ padding: '60px 24px 40px' }}>
+        <div style={{ padding: '48px 24px' }}>
           <div style={{ maxWidth: '1200px', margin: '0 auto' }}>
             <p
               style={{
@@ -302,7 +302,7 @@ export default async function DashboardPage() {
               <PhasePlaceholder
                 phase="Phase 2"
                 title="Drivers of Sustained Growth"
-                description="Feature coefficients, model performance, and hypothesis tests will appear here once the Phase 2 notebook has been run and the output files (phase2_features_complete.parquet, phase2_model_coefficients.csv, phase2_model_performance.csv, phase2_hypothesis_tests.csv) are present in data/outputs/phase2/."
+                description="Primary results and supporting analysis will appear here once the Phase 2 notebook has been run and the current export files (phase2_features.parquet, phase2_focal_inference.csv, phase2_coefficients.csv, phase2_performance.csv, and the supporting summary CSVs) are present in data/outputs/phase2/."
                 color={PHASE2_COLOR}
               />
             )}

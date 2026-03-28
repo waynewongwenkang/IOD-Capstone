@@ -66,7 +66,7 @@ interface ApiResponse<T> {
 const DATASET_METADATA: DatasetMetadata = {
   source: 'PatentView',
   provenance: 'United States Patent and Trademark Office (USPTO)',
-  timeCoverage: { start: 1976, end: 2024 },
+  timeCoverage: { start: 1976, end: 2025 },
   fieldsUsed: ['title', 'abstract', 'publicationYear', 'forwardCitationCount'],
   recordCount: 9_361_444,
 };
@@ -145,7 +145,7 @@ It is composed of four named sections that anchor navigation:
 ### Dataset Introduction (`DatasetIntro` within IntroSection)
 The patent dataset is surfaced in `IntroSection.tsx` as a **dedicated Dataset section** between the Objective and Hypotheses sub-regions.
 
-- **Dataset badge** (hero): `"9,361,444 patents · PatentView / USPTO · 1976–2024"` rendered as a pill tag in the hero sub-region.
+- **Dataset badge** (hero): `"9,361,444 patents · PatentView / USPTO · 1976–2025"` rendered as a pill tag in the hero sub-region.
 - **Dataset section** (`id="dataset"`, `bg: #000000`): Full PatentView (USPTO) card with a five-column summary row:
 
   | Column | Icon colour | Label | Rows |

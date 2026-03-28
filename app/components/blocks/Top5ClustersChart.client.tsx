@@ -123,7 +123,7 @@ export default function Top5ClustersChart({ clusters, selectedYear, onBarClick }
         >
           <XAxis
             type="number"
-            tick={{ fill: '#A1A1A6', fontSize: 11 }}
+            tick={{ fill: '#D1D5DB', fontSize: 12 }}
             tickFormatter={formatPatents}
             axisLine={false}
             tickLine={false}
@@ -132,7 +132,7 @@ export default function Top5ClustersChart({ clusters, selectedYear, onBarClick }
             type="category"
             dataKey="name"
             width={yAxisWidth}
-            tick={{ fill: '#F5F5F7', fontSize: 12 }}
+            tick={{ fill: '#F5F5F7', fontSize: 13 }}
             axisLine={false}
             tickLine={false}
           />
@@ -155,7 +155,7 @@ export default function Top5ClustersChart({ clusters, selectedYear, onBarClick }
               const value = selectedYear !== undefined ? Number(row.active ?? 0) : Number(row.patents ?? 0);
               return (
                 <div style={{ background: '#1d1d1f', border: '1px solid #3a3a3c', borderRadius: 10, padding: '8px 10px', color: '#F5F5F7', minWidth: 120 }}>
-                  <div style={{ color: '#A1A1A6', marginBottom: 6 }}>{label}</div>
+                  <div style={{ color: '#D1D5DB', marginBottom: 6 }}>{label}</div>
                   <div style={{ fontSize: 13 }}>{value.toLocaleString()}</div>
                 </div>
               );
@@ -175,8 +175,8 @@ export default function Top5ClustersChart({ clusters, selectedYear, onBarClick }
             <LabelList
               dataKey="percentLabel"
               position="right"
-              fill={selectedYear !== undefined ? '#2997ff' : '#A1A1A6'}
-              style={{ fontSize: 12, fontWeight: selectedYear !== undefined ? 600 : 400 }}
+              fill={selectedYear !== undefined ? '#2997ff' : '#D1D5DB'}
+              style={{ fontSize: 13, fontWeight: selectedYear !== undefined ? 600 : 400 }}
             />
           </Bar>
           {Object.keys(yearCounts).length > 0 && (

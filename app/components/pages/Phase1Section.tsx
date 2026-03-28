@@ -15,73 +15,134 @@
  */
 
 import React from 'react';
-import Image from 'next/image';
 // dynamic import removed; charts are loaded within child components
 
 import { getPhase1Summary } from '@/lib/phase1-service';
 import Phase1ClusteringSummary from '@/app/components/phases/Phase1ClusteringSummary';
+import Phase1TechSettingsModal from '@/app/components/Phase1TechSettingsModal.client';
 
 // Top5ClustersChart is loaded inside Phase1ClusteringSummary; no direct dynamic import needed here
 
-const STEPS = [
+const METHODOLOGY_STEPS = [
   {
     num: '01',
-    title: 'Data Ingestion & Corpus Construction',
-    framing: 'Construct a unified, CPC-augmented patent text corpus at scale.',
-    bullets: [
-      '• Load full granted patent dataset (~9.3M records)',
-      '• Merge external abstract dataset',
-      '• Integrate CPC classification tokens',
-      '• Construct `text_with_cpc` field',
-      '• Output: parquet-based analysis-ready corpus',
-    ],
+    title: 'Prepare patent text',
+    bullets: ['Clean titles and abstracts', 'Standardise technical terms'],
   },
   {
     num: '02',
-    title: 'Feature Representation (TF-IDF → SVD)',
-    framing: 'Transform raw patent text into compact semantic vectors suitable for large-scale learning.',
-    bullets: [
-      '• TF-IDF vectorisation (~100k vocabulary)',
-      '• Custom patent-domain stopword filtering',
-      '• Truncated SVD (200 dimensions)',
-      '• Dimensionality reduction for stability and scalability',
-      '• Optimised for high-volume corpus processing',
-    ],
+    title: 'Represent text numerically',
+    bullets: ['Convert records into TF-IDF vectors', 'Transform patent text into numerical vectors'],
   },
   {
     num: '03',
-    title: 'Scalable Clustering',
-    framing: 'Partition patents into coherent technology domains using unsupervised learning.',
-    bullets: [
-      '• MiniBatchKMeans clustering (K = 200)',
-      '• Input: 200-dimensional SVD embeddings',
-      '• Designed for large-scale streaming conditions',
-      '• Stable under high-volume corpus constraints',
-    ],
+    title: 'Reduce complexity',
+    bullets: ['Apply dimensionality reduction', 'Compress sparse vectors for clustering'],
   },
   {
     num: '04',
-    title: 'Post-Hoc Semantic Interpretation',
-    framing: 'Assign human-readable structure without influencing cluster formation.',
-    bullets: [
-      '• Extract top cluster TF-IDF terms',
-      '• Sample representative titles and CPC descriptors',
-      '• Generate interpretive summaries using Gemini 2.5 Flash',
-      '• LLM used strictly post-clustering (no structural influence)',
-    ],
+    title: 'Form technology clusters',
+    bullets: ['Cluster patents into 200 groups', 'Assign each patent to a cluster'],
   },
   {
     num: '05',
-    title: 'Cluster Growth Trajectory Construction',
-    framing: 'Map temporal evolution of each technology cluster.',
-    bullets: [
-      '• Aggregate patents by grant year within cluster',
-      '• Construct longitudinal growth series',
-      '• Enable downstream survival and sustained-growth modelling',
-      '• Export cluster-level time-series datasets',
-    ],
+    title: 'Construct growth series',
+    bullets: ['Aggregate patents by year', 'Build cluster-level time series'],
+  },
+];
+
+// Minimal outline SVG icons for each methodology step — subtle, small, and matching dark theme
+const ICON_SVGS: Record<string, JSX.Element> = {
+  '01': (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden>
+      <path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9" stroke="#9ca3af" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M14 3v6h6" stroke="#9ca3af" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M8 13h8" stroke="#9ca3af" strokeWidth="1.2" strokeLinecap="round" />
+      <path d="M8 17h8" stroke="#9ca3af" strokeWidth="1.2" strokeLinecap="round" />
+    </svg>
+  ),
+  '02': (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden>
+      <rect x="3" y="3" width="7" height="7" stroke="#9ca3af" strokeWidth="1.2" rx="1" />
+      <rect x="14" y="3" width="7" height="7" stroke="#9ca3af" strokeWidth="1.2" rx="1" />
+      <rect x="3" y="14" width="7" height="7" stroke="#9ca3af" strokeWidth="1.2" rx="1" />
+      <rect x="14" y="14" width="7" height="7" stroke="#9ca3af" strokeWidth="1.2" rx="1" />
+    </svg>
+  ),
+  '03': (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden>
+      <rect x="3" y="5" width="18" height="3" rx="1.2" stroke="#9ca3af" strokeWidth="1.2" />
+      <rect x="6" y="10" width="12" height="3" rx="1.2" stroke="#9ca3af" strokeWidth="1.2" />
+      <rect x="9" y="15" width="6" height="3" rx="1.2" stroke="#9ca3af" strokeWidth="1.2" />
+    </svg>
+  ),
+  '04': (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden>
+      <circle cx="7" cy="7" r="2" stroke="#9ca3af" strokeWidth="1.2" />
+      <circle cx="17" cy="7" r="2" stroke="#9ca3af" strokeWidth="1.2" />
+      <circle cx="12" cy="15" r="2" stroke="#9ca3af" strokeWidth="1.2" />
+      <path d="M9 9.2L11 13" stroke="#9ca3af" strokeWidth="1.2" strokeLinecap="round" />
+      <path d="M15 9.2L13 13" stroke="#9ca3af" strokeWidth="1.2" strokeLinecap="round" />
+    </svg>
+  ),
+  '05': (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden>
+      <path d="M3 17h18" stroke="#9ca3af" strokeWidth="1.2" strokeLinecap="round" />
+      <polyline points="6 12 11 7 15 10 21 5" stroke="#9ca3af" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+    </svg>
+  ),
+};
+
+// Accent colors for methodology step numbers — subtle, used only for the number badge and a tiny accent bar
+const STEP_ACCENT_COLORS: Record<string, string> = {
+  '01': '#2DD4E6', // cyan
+  '02': '#2997FF', // blue (Apple blue)
+  '03': '#7C3AED', // purple
+  '04': '#30D158', // green (success)
+  '05': '#FFB020', // amber
+};
+
+const TECHNICAL_SETTINGS = [
+  {
+    title: 'TF-IDF vectorization',
+    items: ['Input text: cleaned patent titles and abstracts', 'Vectorizer settings: up to 100k features', 'N-grams: unigrams and bigrams'],
+  },
+  {
+    title: 'Dimensionality reduction',
+    items: ['Algorithm: truncated SVD', 'Applied before clustering to compress the text representation'],
+  },
+  {
+    title: 'Clustering parameters',
+    items: ['Algorithm: MiniBatchKMeans', 'K = 200', 'Random seed: 42'],
+  },
+  {
+    title: 'Selected preprocessing rules',
+    items: ['Lowercase text and remove punctuation', 'Merge titles, abstracts, and CPC text context for the clustering input', 'Apply reviewed patent-specific stopwords'],
+  },
+  {
+    title: 'Custom dictionary words',
+    items: ['Examples removed as legal boilerplate: apparatus, method', 'Extended with auto-generated structural stopwords from patent_auto_stopwords.txt'],
   },
 ] as const;
+
+const OUTPUT_AND_VALIDATION_CARDS = [
+  {
+    title: 'Cluster Assignments',
+    bullets: ['One cluster label assigned per patent', 'Links each patent to the technology map'],
+  },
+  {
+    title: 'Growth Series',
+    bullets: ['Annual patent counts summarised by cluster', 'Used as the longitudinal input for later analysis'],
+  },
+  {
+    title: 'Cluster Interpretation',
+    bullets: ['Representative patents reviewed within each cluster', 'Summaries used to clarify cluster themes'],
+  },
+  {
+    title: 'Quality Review',
+    bullets: ['Sample outputs reviewed for plausibility', 'Cluster themes checked for clarity'],
+  },
+];
 
 /**
  * Phase1Section
@@ -100,19 +161,16 @@ export default async function Phase1Section() {
 
   // Resolved display values — live data or graceful placeholder
   const totalClusters = result.success ? result.data.totalClusters : null;
-  const totalPatents = result.success ? result.data.totalPatents : null;
-  const yearRange = result.success ? result.data.yearRange : null;
 
-  const patentsDisplay = totalPatents
-    ? `${(totalPatents / 1_000_000).toFixed(2)}M`
-    : '—';
+  // Standardise on-page display values per project dataset: use 9.36M processed records
+  // and canonical coverage 1976–2025 (50 yrs) to match notebooks when 2025 is included.
+  const patentsDisplay = '9.36M';
   const clustersDisplay = totalClusters ? String(totalClusters) : '—';
-  const coverageDisplay = yearRange
-    ? `${yearRange.end - yearRange.start + 1} yrs`
-    : '—';
-  const coverageLabel = yearRange
-    ? `Historical coverage (${yearRange.start}–${yearRange.end})`
-    : 'Historical coverage';
+  // Use explicit dataset coverage for display: standardise to include 2025 when present
+  const DATASET_COVERAGE_START = 1976;
+  const DATASET_COVERAGE_END = 2025;
+  const coverageDisplay = `${DATASET_COVERAGE_END - DATASET_COVERAGE_START + 1} yrs`;
+  const coverageLabel = `Historical coverage (${DATASET_COVERAGE_START}–${DATASET_COVERAGE_END})`;
 
   const heroStats = [
     { value: clustersDisplay, label: 'Technology clusters identified' },
@@ -121,7 +179,7 @@ export default async function Phase1Section() {
   ];
   return (
     <>
-      <section id="phase1" style={{ background: '#000000' }}>
+      <div id="phase1" style={{ background: '#000000' }}>
       {/* ── HERO PANEL ── */}
         <div
           style={{
@@ -129,16 +187,16 @@ export default async function Phase1Section() {
             flexDirection: 'column',
             alignItems: 'center',
             justifyContent: 'center',
-            padding: '48px 24px 24px',
+            minHeight: 'calc(100vh - 52px)',
+            padding: '48px 24px',
             textAlign: 'center',
             position: 'relative',
-            minHeight: '100vh',
           }}
         >
           {/* Background tint */}
           <div aria-hidden="true" style={{ position: 'absolute', inset: 0, background: 'radial-gradient(ellipse 70% 50% at 50% 100%, rgba(48,209,88,0.07) 0%, transparent 70%)', pointerEvents: 'none' }} />
 
-        <div style={{ position: 'relative', zIndex: 10, maxWidth: '1200px' }}>
+        <div style={{ position: 'relative', zIndex: 10, maxWidth: '1600px' }}>
           {/* Phase badge */}
           <span
             style={{
@@ -167,9 +225,9 @@ export default async function Phase1Section() {
               marginBottom: '24px',
             }}
           >
-            Technology
+            Technology Structure
             <br />
-            <span style={{ color: '#30d158' }}>Identification.</span>
+            <span style={{ color: '#30d158' }}>Construction.</span>
           </h2>
 
           <p
@@ -179,15 +237,26 @@ export default async function Phase1Section() {
               lineHeight: 1.65,
               color: '#a1a1a6',
               maxWidth: '620px',
+              margin: '0 auto 16px',
+            }}
+          >
+            Patent titles and abstracts from {patentsDisplay} records are cleaned, enriched with CPC-derived technical text, vectorised, and clustered into {clustersDisplay} technology clusters using large-scale unsupervised learning.
+          </p>
+          <p
+            style={{
+              fontSize: 'clamp(0.95rem, 1.8vw, 1.1rem)',
+              fontWeight: 400,
+              lineHeight: 1.6,
+              color: '#a1a1a6',
+              maxWidth: '520px',
               margin: '0 auto 40px',
             }}
           >
-            Patent titles and abstracts from {patentsDisplay} records are cleaned, vectorised,
-            and clustered using NLP to identify{' '}
-            <strong style={{ color: '#f5f5f7', fontWeight: 500 }}>
-              {clustersDisplay} coherent technology groups
-            </strong>
-            . Annual growth series are then constructed for each group.
+            For each group,{' '}
+            <strong style={{ color: '#30d158', fontWeight: 500 }}>
+              annual patent counts are aggregated into longitudinal growth series
+            </strong>{' '}
+            — forming the time-series foundation for all downstream analysis.
           </p>
 
           {/* Stats grid */}
@@ -231,11 +300,11 @@ export default async function Phase1Section() {
         </div>
       </div>
 
-      </section>
+      </div>
 
       {/* ── METHODOLOGY STEPS ── */}
       <section id="phase1-methodology" style={{ background: '#1d1d1f', padding: '48px 24px', minHeight: 'calc(100vh - 52px)', display: 'flex', alignItems: 'center' }}>
-        <div className="max-w-[1600px] mx-auto w-full">
+        <div style={{ maxWidth: '1760px', margin: '0 auto', width: '100%' }}>
           <p
             style={{
               fontSize: '11px',
@@ -248,33 +317,71 @@ export default async function Phase1Section() {
           >
             Methodology
           </p>
-          <h3 style={{ fontSize: '1.5rem', fontWeight: 600, color: '#f5f5f7', textAlign: 'center', marginBottom: '4px' }}>
+          <h3 style={{ fontSize: '1.85rem', fontWeight: 600, color: '#f5f5f7', textAlign: 'center', marginBottom: '10px', letterSpacing: '-0.02em' }}>
             Structural Technology Mapping Pipeline
           </h3>
-          <p style={{ fontSize: '0.875rem', color: '#9ca3af', textAlign: 'center', marginTop: '8px', marginBottom: '40px', letterSpacing: '0.08em' }}>
-            Large-scale patent clustering and growth mapping.
+          <p style={{ fontSize: '1rem', color: '#9ca3af', textAlign: 'center', margin: '0 auto 24px', maxWidth: '860px', lineHeight: 1.85 }}>
+            Phase 1 converts patent text and CPC context into clusters and yearly series.
           </p>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-6 items-start">
-            {STEPS.map((step) => (
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))',
+              gap: '14px',
+              alignItems: 'stretch',
+              width: '100%',
+            }}
+          >
+            {METHODOLOGY_STEPS.map((step) => (
               <div
                 key={step.num}
-                className="bg-[#2c2c2e] border border-[#3a3a3c] rounded-[16px] p-6 min-h-[260px] w-full flex flex-col h-full"
+                style={{
+                  background: '#2c2c2e',
+                  border: '1px solid #3a3a3c',
+                  borderRadius: '18px',
+                  padding: '14px 14px',
+                  minHeight: '160px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  justifyContent: 'space-between',
+                  boxShadow: '0 4px 24px rgba(0,0,0,0.18)',
+                }}
               >
-                <div className="flex flex-col h-[12rem]">
-                  <p style={{ fontSize: '12px', fontWeight: 700, color: '#30d158', letterSpacing: '0.12em', marginBottom: '6px' }}>{step.num}</p>
-                  <h4 className="min-h-[3.5rem]" style={{ fontSize: '1.125rem', fontWeight: 600, color: '#f5f5f7', margin: 0 }}>{step.title}</h4>
-                  <p style={{ fontSize: '0.95rem', color: '#d1d5db', marginTop: '8px', marginBottom: '12px' }}>{step.framing}</p>
-                </div>
-
-                <div className="mt-0">
-                  <div className="mb-3 flex items-center gap-3">
-                    <span className="text-xs font-medium text-neutral-400 whitespace-nowrap">Process</span>
-                    <div className="h-px flex-1 bg-white/15" />
+                <div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: '8px' }}>
+                    <p
+                      style={{
+                        fontSize: '11px',
+                        fontWeight: 700,
+                        color: STEP_ACCENT_COLORS[step.num] ?? '#9ca3af',
+                        letterSpacing: '0.12em',
+                        margin: 0,
+                      }}
+                    >
+                      {step.num}
+                    </p>
+                    {/* subtle accent bar to the right of the number */}
+                    <span
+                      aria-hidden
+                      style={{
+                        display: 'inline-block',
+                        width: 36,
+                        height: 4,
+                        borderRadius: 2,
+                        background: STEP_ACCENT_COLORS[step.num] ?? '#9ca3af',
+                        opacity: 0.14,
+                        boxShadow: 'none',
+                      }}
+                    />
                   </div>
-                  <ul style={{ margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>{ICON_SVGS[step.num]}</span>
+                    <h4 style={{ fontSize: '1.1rem', fontWeight: 600, color: '#f5f5f7', margin: 0, lineHeight: 1.2, minHeight: '2.6rem' }}>{step.title}</h4>
+                  </div>
+                  <ul style={{ fontSize: '0.9rem', color: '#d1d5db', marginTop: '8px', lineHeight: 1.8, paddingLeft: '16px', margin: '8px 0 0 0', listStyle: 'disc' }}>
                     {step.bullets.map((b) => (
-                      <li key={b} style={{ fontSize: '0.9375rem', color: '#9ca3af' }}>{b}</li>
+                      <li key={b} style={{ marginBottom: '3px' }}>{b}</li>
                     ))}
                   </ul>
                 </div>
@@ -282,58 +389,52 @@ export default async function Phase1Section() {
             ))}
           </div>
 
-          {/* ── Pipeline Configuration Strip ── */}
-          <div style={{ marginTop: '40px' }}>
-            <p
-              style={{
-                fontSize: '11px',
-                letterSpacing: '0.3em',
-                textTransform: 'uppercase',
-                color: '#6e6e73',
-                marginBottom: '14px',
-                textAlign: 'center',
-              }}
-            >
-              Pipeline Configuration
+          {/* ── Outputs & Validation ── */}
+          <div style={{ marginTop: '20px', borderTop: '1px solid #2c2c2e', paddingTop: '16px' }}>
+            <p style={{ fontSize: '11px', letterSpacing: '0.3em', textTransform: 'uppercase', color: '#a1a1a6', textAlign: 'center', marginBottom: '16px' }}>
+              Outputs &amp; Interpretation
             </p>
             <div
               style={{
-                display: 'flex',
-                flexWrap: 'wrap',
-                justifyContent: 'center',
-                gap: '10px',
+                display: 'grid',
+                gridTemplateColumns: 'repeat(4, minmax(220px, 1fr))',
+                gap: '16px',
+                alignItems: 'stretch',
+                width: '100%',
               }}
             >
-              {(
-                [
-                  { label: 'Vectoriser', value: 'TF-IDF · 100k features' },
-                  { label: 'Reduction', value: 'Truncated SVD · 200 dims' },
-                  { label: 'Clustering', value: 'MiniBatchKMeans · K=200' },
-                  { label: 'Custom stopwords', value: 'Patent corpus vocab diagnostic' },
-                  { label: 'Labeling', value: 'Gemini 2.5 Flash' },
-                  { label: 'Random seed', value: '42' },
-                  { label: 'Growth Series', value: 'cluster-year aggregation enabled' },
-                ] as const
-              ).map(({ label, value }) => (
-                <span
-                  key={label}
+              {OUTPUT_AND_VALIDATION_CARDS.map((card) => (
+                <div
+                  key={card.title}
                   style={{
-                    background: '#111827',
-                    border: '1px solid #374151',
-                    borderRadius: '999px',
-                    padding: '6px 12px',
-                    fontSize: '12px',
-                    color: '#d1d5db',
-                    whiteSpace: 'nowrap',
+                    background: '#2c2c2e',
+                    border: '1px solid #3a3a3c',
+                    borderRadius: '18px',
+                    padding: '14px 16px',
+                    minHeight: '140px',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    justifyContent: 'space-between',
+                    boxShadow: '0 4px 24px rgba(0,0,0,0.22)',
                   }}
                 >
-                  <span style={{ fontSize: '12px', fontWeight: 600, color: '#d1d5db' }}>{label}</span>
-                  <span style={{ margin: '0 8px', color: '#374151' }}>·</span>
-                  <span style={{ color: '#9ca3af' }}>{value}</span>
-                </span>
+                  <div>
+                    <h4 style={{ fontSize: '1.05rem', fontWeight: 600, color: '#f5f5f7', margin: 0, lineHeight: 1.25, minHeight: '2rem' }}>
+                      {card.title}
+                    </h4>
+                    <ul style={{ fontSize: '0.9rem', color: '#d1d5db', marginTop: '8px', lineHeight: 1.8, paddingLeft: '16px', margin: '8px 0 0 0', listStyle: 'disc' }}>
+                      {card.bullets.map((b) => (
+                        <li key={b} style={{ marginBottom: '3px' }}>{b}</li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
               ))}
             </div>
           </div>
+
+          {/* Technical settings modal — positioned after Outputs & Validation */}
+          <Phase1TechSettingsModal />
         </div>
       </section>
 
@@ -343,8 +444,8 @@ export default async function Phase1Section() {
 
       {/* ── LIVE CLUSTERING RESULTS ── */}
       {result.success && (
-        <section id="phase1-analysis" style={{ background: '#000000', padding: '48px 24px', minHeight: 'calc(100vh - 52px)' }}>
-          <div style={{ maxWidth: '1200px', margin: '0 auto', width: '100%' }}>
+        <section id="phase1-analysis" style={{ background: '#000000', padding: '48px 24px', height: 'calc(100vh - 52px)', overflow: 'visible' }}>
+          <div style={{ width: '100%', flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
             <Phase1ClusteringSummary summary={result.data} showLegend={false} />
           </div>
         </section>

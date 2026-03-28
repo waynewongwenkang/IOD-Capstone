@@ -37,7 +37,7 @@ export default async function NotebooksPage() {
       {/* Page hero */}
       <section
         style={{
-          padding: '72px 24px 56px',
+          padding: '64px 24px',
           maxWidth: '1200px',
           margin: '0 auto',
         }}
@@ -82,7 +82,7 @@ export default async function NotebooksPage() {
       {/* Notebook groups */}
       <section
         style={{
-          padding: '0 24px 96px',
+          padding: '0 24px 48px',
           maxWidth: '1200px',
           margin: '0 auto',
         }}

@@ -40,6 +40,34 @@ const SECTION_IDS: string[] = [
   'phase1',
   'phase1-methodology',
   'phase1-analysis',
+  // Phase 2 anchor (Phase2Section)
+  'phase2',
+  // Phase 2 — dataset subsection (last)
+  'phase2-dataset',
+  // Phase 2 — early-stage features anchor (added as last page per request)
+  'phase2-early-features',
+  // Phase 2 — feature engineering dashboard (after early features)
+  'phase2-feature-dashboard',
+  // Phase 2 — later outcomes bridge (new)
+  'phase2-later-outcomes',
+  // Phase 2 — findings (after hypotheses)
+  'phase2-findings',
+  // Phase 2 — robustness subsection: Anchor Stability
+  'phase2-anchor-stability',
+  // Phase 3 landing hero — add as the penultimate page so the nav lands at the
+  // start of the Phase 3 hero panel when users navigate to the final section.
+  'phase3',
+  // Phase 3 — Scoring Process subsection (explicit anchor) — placed last so
+  // the nav's final target lands on the scoring process page per request.
+  'phase3-scoring-process',
+  // Phase 3 — Score Interpretation subsection (added as last page per request)
+  'phase3-score-interpretation',
+  // Phase 3 — Outputs section (added as final page per request)
+  'phase3-outputs',
+  // Phase 3 — Semantic Search
+  'phase3-semantic-search',
+  // Phase 3 — Closing subsection: Limitations and Applications (final page)
+  'phase3-closing',
 ];
 
 // ─── Zoom configuration ──────────────────────────────────────────────────────
@@ -360,8 +388,49 @@ export default function SectionNav() {
     setZoom(clamped);
   };
 
-  const zoomIn  = () => applyZoom(Math.min(ZOOM_MAX, zoom + ZOOM_STEP));
-  const zoomOut = () => applyZoom(Math.max(ZOOM_MIN, zoom - ZOOM_STEP));
+  const zoomIn  = useCallback(() => applyZoom(Math.min(ZOOM_MAX, zoom + ZOOM_STEP)), [zoom]); // eslint-disable-line react-hooks/exhaustive-deps
+  const zoomOut = useCallback(() => applyZoom(Math.max(ZOOM_MIN, zoom - ZOOM_STEP)), [zoom]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ── Keyboard shortcuts ────────────────────────────────────────────────────
+  // ArrowUp / ArrowDown → navigate sections (same as the up/down buttons)
+  // + or = → zoom in   |   - → zoom out
+  // Skipped when focus is inside a text input, textarea, or contenteditable
+  // so typing is never hijacked.
+  useEffect(() => {
+    const EDITABLE = new Set(['INPUT', 'TEXTAREA', 'SELECT']);
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target) {
+        if (EDITABLE.has(target.tagName)) return;
+        if (target.isContentEditable) return;
+      }
+
+      switch (e.key) {
+        case 'ArrowUp':
+          e.preventDefault();
+          goUp();
+          break;
+        case 'ArrowDown':
+          e.preventDefault();
+          goDown();
+          break;
+        case '+':
+        case '=': // same physical key as + without Shift
+          e.preventDefault();
+          zoomIn();
+          break;
+        case '-':
+          e.preventDefault();
+          zoomOut();
+          break;
+        default:
+          break;
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [goUp, goDown, zoomIn, zoomOut]);
 
   const atTop    = activeIdx <= 0;
   const atBottom = activeIdx >= SECTION_IDS.length - 1;
@@ -428,7 +497,7 @@ export default function SectionNav() {
         aria-hidden
         style={{
           fontSize: '9px',
-          color: '#6e6e73',
+          color: '#a1a1a6',
           fontFamily: "'SF Mono','JetBrains Mono','Fira Code',monospace",
           letterSpacing: '0.02em',
           userSelect: 'none',

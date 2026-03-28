@@ -16,7 +16,7 @@ import type { ClusterSummary, TechTimeSeriesPoint } from '../../types';
 
 // ── Shared test fixtures ────────────────────────────────────────────────────
 
-const YEAR_RANGE = { start: 1976, end: 2024 };
+const YEAR_RANGE = { start: 1976, end: 2025 };
 
 function makeGrowthSeries(clusterId: number, count: number): TechTimeSeriesPoint[] {
   return Array.from({ length: count }, (_, i) => ({
@@ -32,7 +32,7 @@ const MOCK_CLUSTERS: ClusterSummary[] = [
     clusterName: 'Diverse Machines and Processing Systems',
     totalPatents: 1_100_000,
     startYear: 1976,
-    endYear: 2024,
+    endYear: 2025,
     growthSeries: makeGrowthSeries(4, 5),
     topTerms: ['signal', 'amplifier', 'circuit'],
   },
@@ -41,7 +41,7 @@ const MOCK_CLUSTERS: ClusterSummary[] = [
     clusterName: 'Measurement and Detection Systems',
     totalPatents: 421_445,
     startYear: 1976,
-    endYear: 2024,
+    endYear: 2025,
     growthSeries: makeGrowthSeries(70, 5),
     topTerms: ['sensor', 'detector', 'measurement'],
   },
@@ -50,7 +50,7 @@ const MOCK_CLUSTERS: ClusterSummary[] = [
     clusterName: 'Wireless Communication Networks',
     totalPatents: 210_000,
     startYear: 1990,
-    endYear: 2024,
+    endYear: 2025,
     growthSeries: makeGrowthSeries(15, 5),
     topTerms: ['wireless', 'network', 'signal'],
   },

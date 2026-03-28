@@ -33,7 +33,7 @@ function featureLabel(f: string) {
 }
 
 function SignificancePill({ sig }: { sig: string }) {
-  let color = '#6e6e73';    // ns
+  let color = '#a1a1a6';    // ns
   let bg = 'rgba(110,110,115,0.12)';
   if (sig.startsWith('***')) { color = '#30d158'; bg = 'rgba(48,209,88,0.12)'; }
   else if (sig.startsWith('**')) { color = '#ffd60a'; bg = 'rgba(255,214,10,0.12)'; }
@@ -64,7 +64,7 @@ function EvidenceBadge({ evidence }: { evidence: string }) {
     <span
       style={{
         fontSize: 12,
-        color: isReject ? '#30d158' : '#6e6e73',
+        color: isReject ? '#30d158' : '#a1a1a6',
         fontWeight: isReject ? 600 : 400,
       }}
     >
@@ -80,7 +80,7 @@ const TH_STYLE: React.CSSProperties = {
   fontWeight: 700,
   letterSpacing: '0.1em',
   textTransform: 'uppercase',
-  color: '#6e6e73',
+  color: '#a1a1a6',
   borderBottom: '1px solid #3a3a3c',
   whiteSpace: 'nowrap',
 };
@@ -97,7 +97,7 @@ export default function HypothesisTestsTable({ hypothesisTests }: Props) {
   if (!hypothesisTests.length) {
     return (
       <div
-        style={{ color: '#6e6e73', fontSize: 13, textAlign: 'center', padding: '32px 0' }}
+        style={{ color: '#a1a1a6', fontSize: 13, textAlign: 'center', padding: '32px 0' }}
       >
         Hypothesis test data not yet available.
       </div>
@@ -130,7 +130,7 @@ export default function HypothesisTestsTable({ hypothesisTests }: Props) {
                 <span
                   style={{
                     fontSize: 11,
-                    color: '#6e6e73',
+                    color: '#a1a1a6',
                     fontFamily: '"SF Mono", "JetBrains Mono", monospace',
                   }}
                 >
@@ -174,7 +174,7 @@ export default function HypothesisTestsTable({ hypothesisTests }: Props) {
         style={{
           padding: '10px 16px',
           fontSize: 11,
-          color: '#6e6e73',
+          color: '#a1a1a6',
           borderTop: '1px solid #2c2c2e',
           background: '#1d1d1f',
           borderRadius: '0 0 12px 12px',

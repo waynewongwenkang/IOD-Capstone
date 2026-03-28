@@ -67,19 +67,19 @@ function Chip({ label, secondary }: { label: string; secondary?: string }) {
       style={{
         display: 'inline-flex',
         alignItems: 'center',
-        gap: 5,
+        gap: 4,
         background: '#2c2c2e',
         border: '1px solid #3a3a3c',
         borderRadius: 999,
-        padding: '3px 10px',
-        fontSize: 12,
+        padding: '2px 8px',
+        fontSize: 11,
         color: '#f5f5f7',
         whiteSpace: 'nowrap',
       }}
     >
       {label}
       {secondary && (
-        <span style={{ color: '#6e6e73', fontVariantNumeric: 'tabular-nums' }}>{secondary}</span>
+        <span style={{ color: '#a1a1a6', fontVariantNumeric: 'tabular-nums' }}>{secondary}</span>
       )}
     </span>
   );
@@ -94,7 +94,7 @@ function ExpandableRow({ patent }: { patent: DrilldownPatent }) {
     <div
       style={{
         borderBottom: '1px solid #2c2c2e',
-        padding: '10px 0',
+        padding: '8px 0',
       }}
     >
       {/* Main row */}
@@ -102,7 +102,7 @@ function ExpandableRow({ patent }: { patent: DrilldownPatent }) {
         style={{
           display: 'grid',
           gridTemplateColumns: '60px 1fr 80px auto',
-          gap: 12,
+          gap: 8,
           alignItems: 'start',
           cursor: 'pointer',
         }}
@@ -112,13 +112,13 @@ function ExpandableRow({ patent }: { patent: DrilldownPatent }) {
         tabIndex={0}
         onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && setExpanded((p) => !p)}
       >
-        <span style={{ color: '#6e6e73', fontSize: 11, paddingTop: 2, fontVariantNumeric: 'tabular-nums' }}>
+        <span style={{ color: '#a1a1a6', fontSize: 11, paddingTop: 2, fontVariantNumeric: 'tabular-nums' }}>
           {patent.year}
         </span>
         <span style={{ color: '#f5f5f7', fontSize: 12, lineHeight: 1.45 }}>
           {patent.title || '(no title)'}
         </span>
-        <span style={{ color: '#6e6e73', fontSize: 11, paddingTop: 2 }}>
+        <span style={{ color: '#a1a1a6', fontSize: 11, paddingTop: 2 }}>
           {shortCpc || '—'}
         </span>
         <span style={{ color: '#2997ff', fontSize: 11, paddingTop: 2, userSelect: 'none' }}>
@@ -130,18 +130,18 @@ function ExpandableRow({ patent }: { patent: DrilldownPatent }) {
       {expanded && (
         <div
           style={{
-            marginTop: 8,
-            padding: '10px 12px',
+            marginTop: 6,
+            padding: '8px 10px',
             background: '#0b0b0d',
-            borderRadius: 8,
+            borderRadius: 6,
             display: 'flex',
             flexDirection: 'column',
-            gap: 8,
+            gap: 6,
           }}
         >
           {patent.abstract && (
             <div>
-              <span style={{ fontSize: 11, color: '#6e6e73', letterSpacing: '0.08em', textTransform: 'uppercase' }}>
+              <span style={{ fontSize: 11, color: '#a1a1a6', letterSpacing: '0.08em', textTransform: 'uppercase' }}>
                 Abstract
               </span>
               <p style={{ fontSize: 12, color: '#a1a1a6', lineHeight: 1.6, margin: '4px 0 0' }}>
@@ -151,10 +151,10 @@ function ExpandableRow({ patent }: { patent: DrilldownPatent }) {
           )}
           {cpcStr && (
             <div>
-              <span style={{ fontSize: 11, color: '#6e6e73', letterSpacing: '0.08em', textTransform: 'uppercase' }}>
+              <span style={{ fontSize: 11, color: '#a1a1a6', letterSpacing: '0.08em', textTransform: 'uppercase' }}>
                 CPC tokens
               </span>
-              <p style={{ fontSize: 11, color: '#6e6e73', margin: '4px 0 0', wordBreak: 'break-all', lineHeight: 1.5 }}>
+              <p style={{ fontSize: 11, color: '#a1a1a6', margin: '4px 0 0', wordBreak: 'break-all', lineHeight: 1.5 }}>
                 {cpcStr}
               </p>
             </div>
@@ -178,8 +178,8 @@ export default function ClusterDrilldownPanel({ data, loading, selectedYear, onC
           background: '#0b0b0d',
           border: '1px solid #3a3a3c',
           borderRadius: 12,
-          padding: '24px 20px',
-          color: '#6e6e73',
+          padding: '14px 12px',
+          color: '#a1a1a6',
           fontSize: 13,
           textAlign: 'center',
         }}
@@ -196,8 +196,8 @@ export default function ClusterDrilldownPanel({ data, loading, selectedYear, onC
           background: '#0b0b0d',
           border: '1px solid #3a3a3c',
           borderRadius: 12,
-          padding: '24px 20px',
-          color: '#6e6e73',
+          padding: '14px 12px',
+          color: '#a1a1a6',
           fontSize: 13,
           textAlign: 'center',
         }}
@@ -213,14 +213,14 @@ export default function ClusterDrilldownPanel({ data, loading, selectedYear, onC
         background: '#0b0b0d',
         border: '1px solid #3a3a3c',
         borderRadius: 12,
-        padding: '20px 20px',
+        padding: '12px 14px',
         display: 'flex',
         flexDirection: 'column',
-        gap: 20,
+        gap: 10,
       }}
     >
       {/* ── Header ── */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
         <span
           style={{
             background: 'rgba(41,151,255,0.12)',
@@ -278,10 +278,10 @@ export default function ClusterDrilldownPanel({ data, loading, selectedYear, onC
       {/* ── Top Terms ── */}
       {data.topTerms.length > 0 && (
         <div>
-          <p style={{ fontSize: 11, letterSpacing: '0.2em', textTransform: 'uppercase', color: '#6e6e73', marginBottom: 8 }}>
+          <p style={{ fontSize: 11, letterSpacing: '0.18em', textTransform: 'uppercase', color: '#a1a1a6', marginBottom: 6 }}>
             Top terms
           </p>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+          <div style={{ display: 'flex', flexWrap: 'nowrap', gap: 6, overflowX: 'auto' }}>
             {data.topTerms.slice(0, 15).map((term) => (
               <Chip key={term} label={term} />
             ))}
@@ -290,35 +290,35 @@ export default function ClusterDrilldownPanel({ data, loading, selectedYear, onC
       )}
 
       {/* ── Top CPC Tokens ── */}
-      {data.topCpcTokens.length > 0 ? (
+          {data.topCpcTokens.length > 0 ? (
         <div>
-          <p style={{ fontSize: 11, letterSpacing: '0.2em', textTransform: 'uppercase', color: '#6e6e73', marginBottom: 8 }}>
+          <p style={{ fontSize: 11, letterSpacing: '0.18em', textTransform: 'uppercase', color: '#a1a1a6', marginBottom: 6 }}>
             Top CPC tokens{selectedYear !== null ? ` · ${selectedYear}` : ''}
           </p>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+          <div style={{ display: 'flex', flexWrap: 'nowrap', gap: 6, overflowX: 'auto' }}>
             {data.topCpcTokens.map(({ token, freq }) => (
               <Chip key={token} label={token} secondary={`×${freq}`} />
             ))}
           </div>
         </div>
-      ) : (
+          ) : (
         <div>
-          <p style={{ fontSize: 11, letterSpacing: '0.2em', textTransform: 'uppercase', color: '#6e6e73', marginBottom: 6 }}>
+          <p style={{ fontSize: 11, letterSpacing: '0.18em', textTransform: 'uppercase', color: '#a1a1a6', marginBottom: 6 }}>
             Top CPC tokens
           </p>
-          <span style={{ fontSize: 12, color: '#3a3a3c' }}>No CPC data available for this selection.</span>
+          <span style={{ fontSize: 12, color: '#9aa0a6' }}>No CPC data available for this selection.</span>
         </div>
       )}
 
       {/* ── Sample Patents ── */}
       <div>
-        <p style={{ fontSize: 11, letterSpacing: '0.2em', textTransform: 'uppercase', color: '#6e6e73', marginBottom: 8 }}>
+        <p style={{ fontSize: 11, letterSpacing: '0.2em', textTransform: 'uppercase', color: '#a1a1a6', marginBottom: 8 }}>
           Sample patents{selectedYear !== null ? ` · ${selectedYear}` : ' · across all years'}
-          {' '}<span style={{ color: '#3a3a3c', textTransform: 'none', letterSpacing: 0 }}>(click row to expand)</span>
+          {' '}<span style={{ color: '#9aa0a6', textTransform: 'none', letterSpacing: 0 }}>(click row to expand)</span>
         </p>
 
         {data.samplePatents.length === 0 ? (
-          <span style={{ fontSize: 12, color: '#3a3a3c' }}>
+          <span style={{ fontSize: 12, color: '#9aa0a6' }}>
             No patent records for this selection.
           </span>
         ) : (
@@ -328,15 +328,15 @@ export default function ClusterDrilldownPanel({ data, loading, selectedYear, onC
               style={{
                 display: 'grid',
                 gridTemplateColumns: '60px 1fr 80px auto',
-                gap: 12,
-                padding: '4px 0 6px',
+                gap: 8,
+                padding: '2px 0 4px',
                 borderBottom: '1px solid #3a3a3c',
-                marginBottom: 2,
+                marginBottom: 0,
               }}
             >
-              <span style={{ fontSize: 10, color: '#3a3a3c', textTransform: 'uppercase', letterSpacing: '0.1em' }}>Year</span>
-              <span style={{ fontSize: 10, color: '#3a3a3c', textTransform: 'uppercase', letterSpacing: '0.1em' }}>Title</span>
-              <span style={{ fontSize: 10, color: '#3a3a3c', textTransform: 'uppercase', letterSpacing: '0.1em' }}>CPC</span>
+              <span style={{ fontSize: 10, color: '#a1a1a6', textTransform: 'uppercase', letterSpacing: '0.1em' }}>Year</span>
+              <span style={{ fontSize: 10, color: '#a1a1a6', textTransform: 'uppercase', letterSpacing: '0.1em' }}>Title</span>
+              <span style={{ fontSize: 10, color: '#a1a1a6', textTransform: 'uppercase', letterSpacing: '0.1em' }}>CPC</span>
               <span />
             </div>
             {data.samplePatents.map((p, i) => (

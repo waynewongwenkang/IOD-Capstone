@@ -242,40 +242,7 @@ export default function NavBar() {
               </li>
             );
           })}
-          {/* Dashboard link inside the nav list for direct route access */}
-          <li>
-            {/* Use a button here to avoid global anchor underline rules */}
-            <button
-              onClick={() => router.push('/dashboard')}
-              style={{
-                background: 'none',
-                border: 'none',
-                cursor: 'pointer',
-                fontSize: '13px',
-                fontWeight: 400,
-                color: pathname === '/dashboard' ? '#f5f5f7' : '#a1a1a6',
-                fontFamily: 'inherit',
-                padding: '4px 0',
-                position: 'relative',
-                display: 'inline-block',
-              }}
-              aria-current={pathname === '/dashboard' ? 'page' : undefined}
-            >
-              Dashboard
-              <span
-                style={{
-                  position: 'absolute',
-                  bottom: '-2px',
-                  left: 0,
-                  width: dashboardUnderlineActive ? '100%' : '0%',
-                  height: '1.5px',
-                  background: '#2997ff',
-                  borderRadius: '1px',
-                  transition: 'width 0.24s ease',
-                }}
-              />
-            </button>
-          </li>
+          {/* Dashboard link — hidden until dashboards are ready */}
           {/* Notebooks link — same style as Dashboard */}
           <li>
             <button

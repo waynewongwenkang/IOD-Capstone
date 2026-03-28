@@ -72,7 +72,7 @@ export default function HeroHeading() {
 
       {/* Dataset badge */}
       <p className="mt-1 text-[13px] text-[#a1a1a6]">
-        9,361,444 patents · PatentView / USPTO · 1976–2024
+        9,361,444 patents · PatentView / USPTO · 1976–2025
       </p>
     </div>
   );

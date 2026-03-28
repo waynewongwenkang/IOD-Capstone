@@ -148,6 +148,8 @@ export interface Phase1Summary {
 export interface Phase2ClusterFeature {
   /** Unique cluster identifier — matches clusterId in Phase 1 outputs */
   cluster_label: number;
+  /** Human-readable cluster title joined from Phase 1 outputs (optional) */
+  cluster_name?: string | null;
   /** Log of total patent count in Years 0-2 (scale proxy) */
   early_scale: number;
   /** Linear trend of patent counts in Years 0-2 (momentum proxy) */
@@ -321,8 +323,57 @@ export interface Phase2HypothesisTest {
 }
 
 /**
+ * One row from phase2_hypothesis_summary.csv (contract filename).
+ * Clean, interpreted table mapping predictors to specific hypotheses.
+ * Preferred over the legacy Phase2HypothesisTest where both files exist.
+ *
+ * Normalized from actual CSV columns:
+ *   hypothesis, predictor, target, direction, coefficient,
+ *   stability_metric_snr, variability_metric_cv, classification
+ *
+ * CSV: data/outputs/phase2/phase2_hypothesis_summary.csv
+ */
+export interface Phase2HypothesisSummaryRow {
+  /** Predictor (early-stage signal) name */
+  predictor: string;
+  /** Outcome metric being predicted */
+  target: string;
+  /** Regression coefficient (effect size) */
+  coefficient: number;
+  /** Direction of effect: "positive" | "negative" */
+  sign: string;
+  /** Stability tier: "Universal" | "Conditional" | "Weak / Noise" etc. */
+  classification: string;
+  /** Optional hypothesis label, e.g. "H1 Momentum" | "Exploratory" */
+  hypothesis?: string;
+}
+
+/**
+ * One row from phase2_anchor_results.csv.
+ * Longitudinal coefficient values for every anchor year (1976–2015).
+ * Powers the Historical Explorer chart showing how signal importance evolved.
+ *
+ * CSV: data/outputs/phase2/phase2_anchor_results.csv
+ * Rows: ~600 (anchor_year × predictor × target)
+ */
+export interface Phase2AnchorResult {
+  /** Start year of the 11-year observation/target window */
+  anchor_year: number;
+  /** Early-stage signal variable */
+  predictor: string;
+  /** Outcome metric being predicted */
+  target: string;
+  /** Regression coefficient for that anchor year */
+  coefficient: number;
+  /** Direction of the effect: "positive" | "negative" */
+  sign: string;
+  /** Importance rank of predictor within that year/target combination */
+  rank: number;
+}
+
+/**
  * Shape of the /api/phase2/summary response.
- * Combines all four Phase 2 data sources into a single payload.
+ * Combines all Phase 2 data sources into a single payload.
  */
 export interface Phase2Summary {
   /** Number of early years used for feature extraction (Phase 2 used Years 0–2 → 3) */
@@ -342,68 +393,281 @@ export interface Phase2Summary {
   modelCoefficients: Phase2ModelCoefficient[];
   /** Rows from phase2_model_performance.csv */
   modelPerformance: Phase2ModelPerformance[];
-  /** Rows from phase2_hypothesis_tests.csv */
+  /** Rows from phase2_hypothesis_tests.csv (legacy) */
   hypothesisTests: Phase2HypothesisTest[];
+  /**
+   * Rows from phase2_hypothesis_summary.csv (contract filename, preferred over
+   * hypothesisTests when the contract file is present on disk).
+   * Richer schema: includes stability classification, SNR, CV, and hypothesis link.
+   * Optional until the contract file is confirmed to exist.
+   */
+  hypothesisSummary?: Phase2HypothesisSummaryRow[];
+  /**
+   * Longitudinal coefficient history from phase2_anchor_results.csv.
+   * One row per (anchor_year × predictor × target) — ~600 rows total.
+   * Powers the Historical Explorer chart.
+   */
+  anchorResults?: Phase2AnchorResult[];
 }
 
 // =============================================================================
 // Phase 3 — Assessment of Emerging Technologies
-// Schemas confirmed from: notebooks/phase3/Phase 3.ipynb
-//   phase3_scored_candidates.parquet (200 rows × 9 columns)
-//   phase3_leaderboard.csv           (50 rows — top-50 ranked candidates)
-//   model_survival.joblib, model_empire.joblib, model_diamond.joblib
+// Schemas confirmed from actual Phase 3 notebook outputs (v1):
+//   phase3_scored_clusters.parquet  (200 rows × 24 columns)
+//   phase3_leaderboard.csv          (50 rows — top-50 ranked candidates)
+//   phase3_search_base.parquet      (200 rows × 7 columns, search fields)
+//   phase3_model_coefficients.csv   (feature × model_name × coefficient)
+//   phase3_survival_roc_points.csv  (fpr, tpr, threshold)
+//   phase3_training_summary.json    (auc, feature_columns, training_rows)
 // =============================================================================
 
 /**
- * One row from phase3_scored_candidates.parquet or phase3_leaderboard.csv.
+ * One row from phase3_scored_clusters.parquet or phase3_leaderboard.csv.
  * Relative likelihood scores — not absolute predictions.
  *
- * Parquet: data/outputs/phase3/phase3_scored_candidates.parquet (200 rows × 9 cols)
- * CSV:     data/outputs/phase3/phase3_leaderboard.csv            (top-50 rows)
+ * All column names match the exact Parquet/CSV schema produced by the
+ * Phase 3 notebook (v1). No renamed aliases.
  *
- * Column notes (confirmed from Phase 3.ipynb output):
- * - `pred_survival_prob`  — primary 0–1 score used for UI display and colour thresholds
- * - `emerging_score`      — raw composite value (empire-scale magnitude, not 0–1)
- * - `confidence_flag`     — actual values: "High Confidence" | "Low Confidence: Small Team"
- * - `leaderboardRank`     — 1-based rank (1 = highest score); populated from `column0` in CSV
+ * Leakage rule: only early-stage features (Years 0–2) were used as model
+ * inputs. Rank/score columns are derived from model outputs only.
+ *
+ * Parquet: data/outputs/phase3/phase3_scored_clusters.parquet
+ * CSV:     data/outputs/phase3/phase3_leaderboard.csv (top-50 rows)
  */
 export interface TechScore {
-  /** Original cluster index from Phase 2/3 pipeline */
-  leaderboardRank: number;
-  /** Input feature: early-stage funding signal (years 0–2) */
-  feature_funding_y0_2: number;
-  /** Input feature: team size at early stage */
-  feature_team_size: number;
-  /** Input feature: early-stage patent count */
-  feature_patent_count: number;
-  /** Input feature: market growth rate signal */
-  feature_market_growth: number;
+  /** Numeric cluster identifier — matches clusterId from Phase 1 */
+  cluster_label: number;
+  /** Human-readable cluster name, e.g. "Footwear Soles and Components" */
+  cluster_name: string;
+  /** Top TF-IDF terms for the cluster (array from Parquet; parsed string from CSV) */
+  top_terms: string[];
+  /** Representative patent title from the cluster */
+  sample_title: string;
+  /** Earliest patent year observed for this cluster */
+  birth_year: number;
   /** Survival model predicted probability (0–1) — primary display score */
-  pred_survival_prob: number;
-  /** Empire model predicted total impact (raw scale, not 0–1) */
-  pred_empire_value: number;
-  /** Diamond model predicted future quality rating */
-  pred_diamond_rating: number;
-  /** Composite emerging technology likelihood score (empire-scale magnitude) */
-  emerging_score: number;
+  pred_survival_probability: number;
+  /** Impact model predicted score */
+  pred_impact_score: number;
+  /** Quality model predicted score */
+  pred_quality_score: number;
+  /** 1-based rank by pred_survival_probability (1 = highest) */
+  survival_rank: number;
+  /** 1-based rank by pred_impact_score (1 = highest) */
+  impact_rank: number;
+  /** 1-based rank by pred_quality_score (1 = highest) */
+  quality_rank: number;
   /**
-   * Confidence tier based on data completeness.
-   * Actual values: "High Confidence" | "Low Confidence: Small Team"
+   * Notebook-computed survival percentile rank (0–1).
+   * Available from phase3_scored_clusters.parquet; 0 when derived from CSV fallback.
    */
-  confidence_flag: string;
+  survival_pct_rank: number;
+  /**
+   * Notebook-computed impact percentile rank (0–1).
+   * Available from phase3_scored_clusters.parquet; 0 when derived from CSV fallback.
+   */
+  impact_pct_rank: number;
+  /**
+   * Notebook-computed quality percentile rank (0–1).
+   * Available from phase3_scored_clusters.parquet; 0 when derived from CSV fallback.
+   */
+  quality_pct_rank: number;
+  /** Composite growth potential score (0–1, weighted average of percentile ranks) */
+  growth_potential_score: number;
+  /** 1-based composite rank (1 = highest growth_potential_score) */
+  growth_potential_rank: number;
+  /**
+   * Human-readable composite band label, e.g.
+   * "High survival / High impact / High quality"
+   */
+  summary_band: string;
+  /** Full-text search string for the cluster (from phase3_search_base.parquet) */
+  search_text?: string;
+  /** Lowercase variant of search_text for case-insensitive matching */
+  search_text_lower?: string;
+}
+
+/**
+ * One row from phase3_model_coefficients.csv.
+ * Standardised coefficients from the survival, impact, and quality models.
+ *
+ * CSV: data/outputs/phase3/phase3_model_coefficients.csv
+ */
+export interface Phase3ModelCoefficient {
+  /** Feature name, e.g. "early_scale", "early_growth_slope" */
+  feature: string;
+  /** Model name, e.g. "survival", "impact", "quality" */
+  model_name: string;
+  /** Standardised coefficient from that model for this feature */
+  coefficient: number;
+}
+
+/**
+ * One row from phase3_survival_roc_points.csv.
+ * Used to render the survival model ROC curve.
+ *
+ * CSV: data/outputs/phase3/phase3_survival_roc_points.csv
+ */
+export interface Phase3RocPoint {
+  /** False positive rate (x-axis) */
+  fpr: number;
+  /** True positive rate (y-axis) */
+  tpr: number;
+  /** Decision threshold at this operating point */
+  threshold: string;
 }
 
 /**
  * Shape of the /api/phase3/summary response.
- * windowYears matches Phase 2 — features use the same 3-year early window (Years 0–2).
+ *
+ * Combines all Phase 3 outputs into a single payload:
+ *   - Scored leaderboard (phase3_leaderboard.csv / phase3_scored_clusters.parquet)
+ *   - Model coefficients (phase3_model_coefficients.csv)
+ *   - ROC curve points   (phase3_survival_roc_points.csv)
+ *   - Training metadata  (phase3_training_summary.json)
+ *
+ * windowYears matches Phase 2 — features use Years 0–2 (3 years).
  */
 export interface Phase3Summary {
   /** Early-stage window used for feature extraction (matches Phase 2 = 3) */
   windowYears: number;
   /** Total candidates scored (200) */
   totalScored: number;
-  /** Breakdown by confidence tier */
-  confidenceCounts: Record<string, number>;
-  /** Top-50 ranked candidates from phase3_leaderboard.csv, ordered by emerging_score desc */
+  /** Row count used for Phase 2/3 model training (from phase3_training_summary.json) */
+  trainingRows: number;
+  /** Survival model ROC-AUC on training data (from phase3_training_summary.json) */
+  survivalAucRoc: number;
+  /** Feature columns used as model inputs (from phase3_training_summary.json) */
+  featureColumns: string[];
+  /** Top-ranked candidates from phase3_leaderboard.csv, ordered by growth_potential_rank */
   leaderboard: TechScore[];
+  /** Standardised coefficients for each model/feature combination */
+  modelCoefficients: Phase3ModelCoefficient[];
+  /** ROC curve points for the survival model */
+  rocPoints: Phase3RocPoint[];
+  /** Count of leaderboard rows per summary_band value */
+  bandCounts: Record<string, number>;
+}
+
+/**
+ * Cluster detail data for the Phase 3 cluster profile drawer.
+ *
+ * @description
+ * Combines Phase 3 scoring outputs with Phase 1 enrichment data:
+ * - Scoring / percentile fields come from phase3_scored_clusters.parquet
+ * - Top terms come from Phase 1 top_terms_by_cluster_tfidf.parquet (15 terms)
+ * - Representative patents come from Phase 1 cluster_assignments.parquet (year 2021–2023, max 3)
+ *
+ * No abstracts are included — abstract is not present in the connected data sources.
+ */
+export interface Phase3ClusterDetail {
+  clusterId: number;
+  clusterName: string;
+  /** Raw 0–1 score; display as Math.round(score * 100) */
+  growthPotentialScore: number;
+  growthPotentialRank: number;
+  /** 0–1 percentile rank from notebook; display as Math.round(pct * 100) */
+  survivalPctRank: number;
+  impactPctRank: number;
+  qualityPctRank: number;
+  summaryBand: string;
+  /** Full term list from Phase 1 top_terms_by_cluster_tfidf.parquet (15 terms, scores stripped) */
+  topTerms: string[];
+  /** Up to 3 representative patents from Phase 1 cluster_assignments.parquet, year 2021–2023 */
+  representativePatents: {
+    patent_id: string;
+    year: number;
+    title: string;
+  }[];
+  /** Confirms the title source — always Phase 1 cluster_assignments for traceability */
+  titlesSource: 'phase1_cluster_assignments';
+}
+
+// =============================================================================
+// Phase 3 — Pseudo-Semantic Search
+// =============================================================================
+
+/**
+ * A single result from GET /api/phase3/search.
+ *
+ * searchMatchScore — weighted keyword match (0–100):
+ *   cluster_name × 40 + top_terms × 30 + sample_title × 20 + summary_band × 10
+ *
+ * This is NOT an embedding similarity score. Labels must use:
+ *   "Search Match Score" / "Weighted match" / "Relevance score"
+ */
+export interface Phase3SearchResult {
+  clusterLabel: number;
+  clusterName: string;
+  /** Weighted keyword relevance 0–100. NOT semantic similarity. */
+  searchMatchScore: number;
+  /** Growth Potential Score 0–100 (growth_potential_score × 100, rounded) */
+  growthPotentialScore: number;
+  growthPotentialRank: number;
+  /** TF-IDF term list with scores stripped */
+  topTerms: string[];
+  /** Single representative patent title from phase3_search_base.parquet */
+  sampleTitle: string;
+  summaryBand: string;
+  /** Which fields contributed at least one token match */
+  matchedFields: Array<'cluster_name' | 'top_terms' | 'sample_title' | 'summary_band'>;
+}
+
+/**
+ * Phase3SemanticResult — result from the VSS (vector similarity search) endpoint.
+ *
+ * Clusters retrieved by cosine distance against a query embedding produced by
+ * all-MiniLM-L6-v2.  Scores reflect true vector similarity, not keyword matching.
+ *
+ * Enriched with Growth Potential Score from phase3_leaderboard.csv and
+ * representative patent metadata from phase3_search_base.parquet.
+ */
+export interface Phase3SemanticResult {
+  clusterLabel: number;
+  clusterName: string;
+  /** TF-IDF term list (scores stripped) — what the embedding was built from */
+  topTerms: string[];
+  /** Text used to build the cluster embedding (name + top terms concatenated) */
+  embeddingText: string;
+  /**
+   * Cosine similarity to the query vector, expressed as 0–100 integer.
+   * Higher = more semantically similar.
+   */
+  semanticSimilarity: number;
+  /** Raw cosine distance (0–2). Lower = more similar. For display only. */
+  semanticDistance: number;
+  /** Growth Potential Score 0–100 (growth_potential_score × 100, rounded) */
+  growthPotentialScore: number;
+  growthPotentialRank: number;
+  /** Representative patent title from phase3_search_base.parquet (may be empty) */
+  sampleTitle: string;
+  /** Survival/impact band label from phase3_search_base.parquet (may be empty) */
+  summaryBand: string;
+  // ── Score components from phase3_leaderboard.csv ──────────────────────────
+  /**
+   * Survival Percentile — ROUND((200 − survival_rank) / 199 × 100).
+   * Rank-based: rank 1 → 100th percentile, rank 200 → 0th percentile.
+   * Guaranteed 0–100. Matches the GPS composition formula.
+   */
+  survivalScore: number;
+  /**
+   * Impact Percentile — ROUND((200 − impact_rank) / 199 × 100).
+   * NOT pred_impact_score (log-scale regression output, unbounded).
+   * Guaranteed 0–100.
+   */
+  impactScore: number;
+  /**
+   * Quality Percentile — ROUND((200 − quality_rank) / 199 × 100).
+   * Guaranteed 0–100.
+   */
+  qualityScore: number;
+  survivalRank: number;
+  impactRank: number;
+  qualityRank: number;
+  /**
+   * Position in the vector-similarity result list (1-based).
+   * Assigned client-side immediately after the search response arrives.
+   * Remains stable across all selection changes — never recomputed from render order.
+   */
+  searchRank?: number;
 }

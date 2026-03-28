@@ -152,13 +152,13 @@ export default function GrowthSeriesChart({
             border: '1px solid #3a3a3c',
             borderRadius: '8px',
             padding: '6px 12px',
-            fontSize: '12px',
+            fontSize: '13px',
             color: '#f5f5f7',
             pointerEvents: 'none',
             whiteSpace: 'nowrap',
           }}
         >
-          <span style={{ color: '#a1a1a6' }}>{hovered.year} · </span>
+          <span style={{ color: '#D1D5DB' }}>{hovered.year} · </span>
           <span style={{ color: color, fontWeight: 600 }}>
             {hovered.count.toLocaleString()} patents
           </span>
@@ -172,8 +172,8 @@ export default function GrowthSeriesChart({
           display: 'flex',
           justifyContent: 'space-between',
           marginTop: '4px',
-          fontSize: '11px',
-          color: '#a1a1a6',
+          fontSize: '12px',
+          color: '#D1D5DB',
         }}
       >
         <span>{growthSeries[0]?.year}</span>

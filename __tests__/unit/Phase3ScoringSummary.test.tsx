@@ -1,4 +1,4 @@
-/**
+﻿/**
  * @file Phase3ScoringSummary.test.tsx
  * @description Unit tests for the Phase 3 ScoringSummary component tree.
  * Tests ClusterScoreRow, RankedClusterList, ScoringHeader, ScoringCaption,
@@ -21,63 +21,87 @@ import type { TechScore, Phase3Summary } from '../../types';
 
 function makeTechScore(overrides: Partial<TechScore> = {}): TechScore {
   return {
-    leaderboardRank:       1,
-    feature_funding_y0_2:  1.5,
-    feature_team_size:     10,
-    feature_patent_count:  25,
-    feature_market_growth: 0.12,
-    pred_survival_prob:    0.82,
-    pred_empire_value:     45_000_000,
-    pred_diamond_rating:   3.4,
-    emerging_score:        60_000_000,
-    confidence_flag:       'High Confidence',
+    cluster_label:             1,
+    cluster_name:              'Test Cluster',
+    top_terms:                 ['machine learning', 'neural network'],
+    sample_title:              'A sample patent title',
+    birth_year:                1995,
+    pred_survival_probability: 0.82,
+    pred_impact_score:         0.75,
+    pred_quality_score:        0.68,
+    survival_rank:             1,
+    impact_rank:               2,
+    quality_rank:              3,
+    survival_pct_rank:         0.98,
+    impact_pct_rank:           0.92,
+    quality_pct_rank:          0.85,
+    growth_potential_score:    0.80,
+    growth_potential_rank:     1,
+    summary_band:              'High survival / High impact / High quality',
     ...overrides,
   };
 }
 
 const MOCK_LEADERBOARD: TechScore[] = Array.from({ length: 5 }, (_, i) =>
   makeTechScore({
-    leaderboardRank: i + 1,
-    pred_survival_prob: 0.9 - i * 0.1,
-    emerging_score: 70_000_000 - i * 5_000_000,
+    cluster_label:          i + 1,
+    cluster_name:           `Cluster ${i + 1}`,
+    growth_potential_rank:  i + 1,
+    survival_rank:          i + 1,
+    pred_survival_probability: 0.9 - i * 0.1,
+    growth_potential_score: 0.85 - i * 0.05,
   })
 );
 
 const MOCK_SUMMARY: Phase3Summary = {
-  windowYears:      3,
-  // totalScored matches confidenceCounts total so no "Limited Data" pill appears
-  totalScored:      50,
-  confidenceCounts: { 'High Confidence': 50 },
-  leaderboard:      MOCK_LEADERBOARD,
+  windowYears:        3,
+  totalScored:        50,
+  trainingRows:       198,
+  survivalAucRoc:     0.827,
+  featureColumns:     ['early_scale', 'early_growth_slope', 'early_volatility'],
+  leaderboard:        MOCK_LEADERBOARD,
+  modelCoefficients:  [],
+  rocPoints:          [],
+  // All 5 mock rows are "High survival" → no "Other Bands" pill expected
+  bandCounts:         { 'High survival / High impact / High quality': 50 },
 };
 
 // ── ClusterScoreRow ──────────────────────────────────────────────────────────
 
 describe('ClusterScoreRow', () => {
-  it('renders rank and candidate label', () => {
-    render(<ClusterScoreRow score={makeTechScore({ leaderboardRank: 3 })} />);
+  it('renders rank from growth_potential_rank', () => {
+    render(<ClusterScoreRow score={makeTechScore({ growth_potential_rank: 3 })} />);
     expect(screen.getByText('#3')).toBeInTheDocument();
-    expect(screen.getByText('Candidate 3')).toBeInTheDocument();
   });
 
-  it('renders patent count metadata', () => {
-    render(<ClusterScoreRow score={makeTechScore({ feature_patent_count: 42 })} />);
-    expect(screen.getByText(/42 patents/i)).toBeInTheDocument();
+  it('renders cluster_name as the cluster label', () => {
+    render(<ClusterScoreRow score={makeTechScore({ cluster_name: 'Photovoltaics' })} />);
+    expect(screen.getByText('Photovoltaics')).toBeInTheDocument();
   });
 
-  it('renders team size metadata', () => {
-    render(<ClusterScoreRow score={makeTechScore({ feature_team_size: 7 })} />);
-    expect(screen.getByText(/team 7/i)).toBeInTheDocument();
+  it('renders birth_year with b. prefix', () => {
+    render(<ClusterScoreRow score={makeTechScore({ birth_year: 2001 })} />);
+    expect(screen.getByText('b.2001')).toBeInTheDocument();
   });
 
-  it('renders percentage value for survival prob', () => {
-    render(<ClusterScoreRow score={makeTechScore({ pred_survival_prob: 0.76 })} />);
+  it('renders first top_term as descriptor', () => {
+    render(<ClusterScoreRow score={makeTechScore({ top_terms: ['solar cell', 'photovoltaic'] })} />);
+    expect(screen.getByText('solar cell')).toBeInTheDocument();
+  });
+
+  it('renders percentage value for pred_survival_probability', () => {
+    render(<ClusterScoreRow score={makeTechScore({ pred_survival_probability: 0.76 })} />);
     expect(screen.getByText('76%')).toBeInTheDocument();
+  });
+
+  it('renders GPS score (growth_potential_score × 100, rounded)', () => {
+    render(<ClusterScoreRow score={makeTechScore({ growth_potential_score: 0.835 })} />);
+    expect(screen.getByText('84')).toBeInTheDocument();
   });
 
   it('applies green color bar for prob >= 0.70', () => {
     const { container } = render(
-      <ClusterScoreRow score={makeTechScore({ pred_survival_prob: 0.80 })} />
+      <ClusterScoreRow score={makeTechScore({ pred_survival_probability: 0.80 })} />
     );
     // JSDOM normalises hex → rgb(); #30d158 = rgb(48, 209, 88)
     expect(container.innerHTML).toContain('rgb(48, 209, 88)');
@@ -85,7 +109,7 @@ describe('ClusterScoreRow', () => {
 
   it('applies yellow color bar for prob between 0.40 and 0.69', () => {
     const { container } = render(
-      <ClusterScoreRow score={makeTechScore({ pred_survival_prob: 0.55 })} />
+      <ClusterScoreRow score={makeTechScore({ pred_survival_probability: 0.55 })} />
     );
     // #ffd60a = rgb(255, 214, 10)
     expect(container.innerHTML).toContain('rgb(255, 214, 10)');
@@ -93,24 +117,24 @@ describe('ClusterScoreRow', () => {
 
   it('applies red color bar for prob < 0.40', () => {
     const { container } = render(
-      <ClusterScoreRow score={makeTechScore({ pred_survival_prob: 0.25 })} />
+      <ClusterScoreRow score={makeTechScore({ pred_survival_probability: 0.25 })} />
     );
     // #ff453a = rgb(255, 69, 58)
     expect(container.innerHTML).toContain('rgb(255, 69, 58)');
   });
 
-  it('renders "High" badge for High Confidence flag', () => {
-    render(<ClusterScoreRow score={makeTechScore({ confidence_flag: 'High Confidence' })} />);
+  it('renders "High" badge for High survival band', () => {
+    render(<ClusterScoreRow score={makeTechScore({ summary_band: 'High survival / High impact / High quality' })} />);
     expect(screen.getByText('High')).toBeInTheDocument();
   });
 
-  it('renders "Limited" badge for Low Confidence: Small Team flag', () => {
+  it('renders "Moderate" badge for Moderate survival band', () => {
     render(
       <ClusterScoreRow
-        score={makeTechScore({ confidence_flag: 'Low Confidence: Small Team' })}
+        score={makeTechScore({ summary_band: 'Moderate survival / High impact / Moderate quality' })}
       />
     );
-    expect(screen.getByText('Limited')).toBeInTheDocument();
+    expect(screen.getByText('Moderate')).toBeInTheDocument();
   });
 });
 
@@ -133,12 +157,16 @@ describe('RankedClusterList', () => {
     expect(screen.getByText(/showing top 3 of 5/i)).toBeInTheDocument();
   });
 
-  it('renders column headers (Rank, Candidate, Survival Likelihood)', () => {
+  it('renders column headers (Rank, Cluster, Survival Likelihood)', () => {
     render(<RankedClusterList leaderboard={MOCK_LEADERBOARD} />);
-    // Use getAllByText to handle multiple matches (header + row labels)
     expect(screen.getAllByText(/rank/i).length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/candidate/i).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/cluster/i).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/survival likelihood/i).length).toBeGreaterThan(0);
+  });
+
+  it('renders GPS column header', () => {
+    render(<RankedClusterList leaderboard={MOCK_LEADERBOARD} />);
+    expect(screen.getByText('GPS')).toBeInTheDocument();
   });
 
   it('renders empty state message when leaderboard is empty', () => {
@@ -168,26 +196,34 @@ describe('ScoringHeader', () => {
     expect(screen.getByText(/early window/i)).toBeInTheDocument();
   });
 
-  it('renders High Confidence count from confidenceCounts', () => {
+  it('renders High Survival Band count from bandCounts', () => {
     render(<ScoringHeader summary={MOCK_SUMMARY} />);
     expect(screen.getAllByText('50').length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText(/high confidence/i)).toBeInTheDocument();
+    expect(screen.getByText(/high survival band/i)).toBeInTheDocument();
   });
 
-  it('does not render Limited Data pill when all are High Confidence', () => {
+  it('does not render Other Bands pill when all are high survival', () => {
     render(<ScoringHeader summary={MOCK_SUMMARY} />);
-    expect(screen.queryByText(/limited data/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/other bands/i)).not.toBeInTheDocument();
   });
 
-  it('renders Limited Data pill when some candidates have limited confidence', () => {
-    const summaryWithLimited: Phase3Summary = {
+  it('renders Other Bands pill when some candidates are not high survival', () => {
+    const summaryWithOther: Phase3Summary = {
       ...MOCK_SUMMARY,
       totalScored: 200,
-      confidenceCounts: { 'High Confidence': 191, 'Low Confidence: Small Team': 9 },
+      bandCounts: {
+        'High survival / High impact / High quality': 140,
+        'Moderate survival / High impact / Low quality': 60,
+      },
     };
-    render(<ScoringHeader summary={summaryWithLimited} />);
-    expect(screen.getByText('9')).toBeInTheDocument();
-    expect(screen.getByText(/limited data/i)).toBeInTheDocument();
+    render(<ScoringHeader summary={summaryWithOther} />);
+    expect(screen.getByText('60')).toBeInTheDocument();
+    expect(screen.getByText(/other bands/i)).toBeInTheDocument();
+  });
+
+  it('renders Survival AUC-ROC pill when survivalAucRoc > 0', () => {
+    render(<ScoringHeader summary={MOCK_SUMMARY} />);
+    expect(screen.getByText(/survival auc-roc/i)).toBeInTheDocument();
   });
 });
 
@@ -247,3 +283,4 @@ describe('Phase3ScoringSummary', () => {
     expect(screen.getAllByText(/^#[0-9]+$/).length).toBeGreaterThan(0);
   });
 });
+

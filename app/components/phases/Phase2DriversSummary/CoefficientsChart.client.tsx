@@ -61,12 +61,12 @@ function CustomTooltip({ active, payload, label: lbl }: any) {
         border: '1px solid #3a3a3c',
         borderRadius: 10,
         padding: '10px 14px',
-        fontSize: 12,
+        fontSize: 13,
         color: '#f5f5f7',
         minWidth: 180,
       }}
     >
-      <div style={{ color: '#a1a1a6', marginBottom: 6, fontWeight: 500 }}>{lbl}</div>
+      <div style={{ color: '#D1D5DB', marginBottom: 6, fontWeight: 500 }}>{lbl}</div>
       {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
       {payload.map((p: any) => (
         <div key={p.name} style={{ display: 'flex', justifyContent: 'space-between', gap: 16, marginBottom: 2 }}>
@@ -83,7 +83,7 @@ function CustomTooltip({ active, payload, label: lbl }: any) {
 export default function CoefficientsChart({ coefficients }: Props) {
   if (!coefficients.length) {
     return (
-      <div style={{ color: '#6e6e73', fontSize: 13, textAlign: 'center', padding: '40px 0' }}>
+      <div style={{ color: '#a1a1a6', fontSize: 13, textAlign: 'center', padding: '40px 0' }}>
         Model coefficients not yet available.
       </div>
     );
@@ -98,7 +98,7 @@ export default function CoefficientsChart({ coefficients }: Props) {
 
   return (
     <div style={{ width: '100%' }}>
-      <ResponsiveContainer width="100%" height={320}>
+      <ResponsiveContainer width="100%" height={280}>
         <BarChart
           data={data}
           layout="vertical"
@@ -107,19 +107,19 @@ export default function CoefficientsChart({ coefficients }: Props) {
           <CartesianGrid stroke="#262626" strokeDasharray="3 3" horizontal={false} />
           <XAxis
             type="number"
-            tick={{ fill: '#a1a1a6', fontSize: 11 }}
+            tick={{ fill: '#D1D5DB', fontSize: 12 }}
             tickFormatter={(v) => v.toFixed(1)}
           />
           <YAxis
             type="category"
             dataKey="feature"
-            tick={{ fill: '#f5f5f7', fontSize: 12 }}
+            tick={{ fill: '#F5F5F7', fontSize: 13 }}
             width={120}
           />
           <ReferenceLine x={0} stroke="#3a3a3c" strokeWidth={1.5} />
           <Tooltip content={<CustomTooltip />} cursor={{ fill: 'rgba(255,255,255,0.04)' }} />
           <Legend
-            wrapperStyle={{ fontSize: 12, color: '#a1a1a6', paddingTop: 12 }}
+            wrapperStyle={{ fontSize: 13, color: '#D1D5DB', paddingTop: 12 }}
             iconType="circle"
             iconSize={8}
           />
@@ -149,7 +149,7 @@ export default function CoefficientsChart({ coefficients }: Props) {
           </Bar>
         </BarChart>
       </ResponsiveContainer>
-      <p style={{ fontSize: 11, color: '#6e6e73', textAlign: 'center', marginTop: 8 }}>
+      <p style={{ fontSize: 11, color: '#a1a1a6', textAlign: 'center', marginTop: 8 }}>
         Standardised coefficients · positive = increases outcome · negative = suppresses outcome
       </p>
     </div>

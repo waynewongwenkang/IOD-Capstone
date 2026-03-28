@@ -108,11 +108,34 @@ async function readNotebookSummary(relPath: string): Promise<NotebookSummary | n
   if (!absPath) return null;
   try {
     const raw = await readFile(absPath, 'utf8');
-    const parsed = JSON.parse(raw) as { cells?: { cell_type: string }[]; metadata?: { title?: string } };
+    const parsed = JSON.parse(raw) as { cells?: any[]; metadata?: Record<string, unknown> };
     const cells = Array.isArray(parsed.cells) ? parsed.cells : [];
-    const title = typeof parsed.metadata?.title === 'string' ? parsed.metadata.title : undefined;
-    const codeCount = cells.filter((c) => c.cell_type === 'code').length;
-    const markdownCount = cells.filter((c) => c.cell_type === 'markdown').length;
+
+    // Prefer explicit metadata.title, but fall back to the first markdown H1
+    let title: string | undefined = undefined;
+    if (typeof parsed.metadata?.title === 'string' && parsed.metadata.title.trim().length > 0) {
+      title = parsed.metadata.title as string;
+    } else {
+      // Look for first markdown cell and extract a leading '# Title' line
+      for (const c of cells) {
+        if (!c || c.cell_type !== 'markdown') continue;
+        const source = Array.isArray(c.source) ? c.source.join('') : String(c.source || '');
+        const lines = source.split(/\r?\n/).map((l: string) => l.trim()).filter(Boolean);
+        if (lines.length === 0) continue;
+        // Find first line that looks like a header: '# Title' or '## Title'
+        const header = lines.find((l: string) => /^#{1,3}\s+/.test(l));
+        if (header) {
+          title = header.replace(/^#{1,3}\s+/, '').trim();
+          break;
+        }
+        // Otherwise use the first non-empty markdown line as a fallback
+        title = lines[0];
+        break;
+      }
+    }
+
+    const codeCount = cells.filter((c) => c && c.cell_type === 'code').length;
+    const markdownCount = cells.filter((c) => c && c.cell_type === 'markdown').length;
     const hasSub = relPath.includes('/');
     const parts = hasSub ? relPath.split('/') : [];
     const subDir = hasSub ? parts[0] : undefined;
@@ -127,7 +150,9 @@ async function readNotebookSummary(relPath: string): Promise<NotebookSummary | n
       codeCount,
       markdownCount,
     };
-  } catch {
+  } catch (err) {
+    // Keep errors silent for listing but log to console for debugging in dev
+    if (process.env.NODE_ENV !== 'production') console.warn('Failed to read notebook', relPath, err);
     return null;
   }
 }

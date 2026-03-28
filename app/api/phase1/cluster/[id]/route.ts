@@ -25,6 +25,9 @@ function tryRequireDuckDB(): any | null {
 }
 
 export async function GET(request: Request, { params }: { params: { id: string } }) {
+  // `request` is unused here but kept for API signature compatibility.
+  void request;
+
   const idStr = params?.id ?? null;
   const clusterId = idStr ? Number(idStr) : NaN;
   if (Number.isNaN(clusterId)) {

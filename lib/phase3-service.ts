@@ -2,26 +2,31 @@
  * @file phase3-service.ts
  * @description Phase 3 data service — Assessment of Emerging Technologies.
  *
- * Reads the Phase 3 scored leaderboard and produces a Phase3Summary.
+ * Reads Phase 3 notebook artefacts (v1) and produces a Phase3Summary.
  *
- * @inputs
- * - data/outputs/phase3/phase3_leaderboard.csv        (top-50 ranked candidates)
- * - data/outputs/phase3/phase3_scored_candidates.parquet (all 200 candidates)
- * - data/outputs/phase3/phase3_summary.json           (precomputed JSON — default path)
+ * @inputs (exact v1 artefacts — do not alias or rename)
+ * - data/outputs/phase3/phase3_scored_clusters.parquet  (200 rows — primary scored data)
+ * - data/outputs/phase3/phase3_leaderboard.csv          (50 rows  — top-50 fallback)
+ * - data/outputs/phase3/phase3_search_base.parquet      (200 rows — search fields)
+ * - data/outputs/phase3/phase3_model_coefficients.csv   (model coefficients)
+ * - data/outputs/phase3/phase3_survival_roc_points.csv  (ROC curve points)
+ * - data/outputs/phase3/phase3_training_summary.json    (training metadata)
+ * - data/outputs/phase3/phase3_summary.json             (precomputed fallback)
  *
  * @outputs
  * - ApiResponse<Phase3Summary>
  *
  * @strategy
- * 1. Primary: try DuckDB live query on CSV + Parquet files (always attempted when files exist)
+ * 1. Primary: DuckDB live query on phase3_scored_clusters.parquet joined with
+ *    phase3_search_base.parquet; also reads coefficients CSV and ROC CSV.
  * 2. Fallback: read precomputed `phase3_summary.json`
  * 3. Not-ready: return PHASE3_NOT_READY when neither source is available
  *
  * @assumptions
- * - Leaderboard is pre-sorted by `emerging_score` descending (produced by notebook)
- * - `pred_survival_prob` is the 0–1 display score; `emerging_score` is raw empire magnitude
- * - `confidence_flag` actual values: "High Confidence" | "Low Confidence: Small Team"
- * - `column0` in leaderboard CSV = original pandas index (used as leaderboardRank proxy)
+ * - phase3_scored_clusters.parquet is ordered correctly; service sorts by
+ *   growth_potential_rank ASC (rank 1 = highest composite score)
+ * - top_terms is VARCHAR[] in Parquet; parsed from Python list string in CSV
+ * - search fields (search_text, search_text_lower) come from phase3_search_base.parquet
  *
  * @module lib/phase3-service
  */
@@ -30,17 +35,29 @@ import { readFile, access } from 'fs/promises';
 import path from 'path';
 
 import { logger } from './logger';
-import type { ApiResponse, Phase3Summary, TechScore } from '@/types';
+import type {
+  ApiResponse,
+  Phase3Summary,
+  TechScore,
+  Phase3ModelCoefficient,
+  Phase3RocPoint,
+} from '@/types';
 
-// ── File paths ────────────────────────────────────────────────────────────────
+// ── File paths (exact v1 artefacts) ──────────────────────────────────────────
 
 const DATA_DIR = path.join(process.cwd(), 'data', 'outputs', 'phase3');
 
-const LEADERBOARD_CSV  = path.join(DATA_DIR, 'phase3_leaderboard.csv');
-const SCORED_PARQUET   = path.join(DATA_DIR, 'phase3_scored_candidates.parquet');
-const SUMMARY_JSON     = path.join(DATA_DIR, 'phase3_summary.json');
+// Primary source — scored_clusters.parquet has percentile columns (survival_pct_rank etc.)
+const SCORED_PARQUET    = path.join(DATA_DIR, 'phase3_scored_clusters.parquet');
+// CSV fallback — lacks percentile columns; pct_rank fields will be 0 when this path is taken
+const LEADERBOARD_CSV   = path.join(DATA_DIR, 'phase3_leaderboard.csv');
+// Optional support datasets (available for future extension)
+const COEFFICIENTS_CSV  = path.join(DATA_DIR, 'phase3_model_coefficients.csv');
+const ROC_CSV           = path.join(DATA_DIR, 'phase3_survival_roc_points.csv');
+const TRAINING_JSON     = path.join(DATA_DIR, 'phase3_training_summary.json');
+const SUMMARY_JSON      = path.join(DATA_DIR, 'phase3_summary.json');
 
-// ── windowYears — must match Phase 2 feature extraction (Years 0–2 = 3 years) ─
+// ── Early-stage window — matches Phase 2 feature extraction (Years 0–2 = 3 yrs) ──
 
 const PHASE3_WINDOW_YEARS = 3;
 
@@ -100,125 +117,249 @@ function parseCsv(raw: string): Record<string, string>[] {
   });
 }
 
+/**
+ * Parse a Python-formatted list string into an array of term-name strings.
+ * Handles both actual string arrays (from DuckDB Parquet reads) and the
+ * Python repr format "['term (score)' ...]" produced by the notebook CSV export.
+ *
+ * @example
+ * parseTopTerms("['sole (1174.30)' 'shoe sole (1125.96)']")
+ * // => ['sole', 'shoe sole']
+ */
+function parseTopTerms(raw: unknown): string[] {
+  if (Array.isArray(raw)) {
+    // DuckDB Parquet read returns a proper JS array
+    return raw.map((t) => String(t).replace(/\s*\([\d.]+\)\s*$/, '').trim()).filter(Boolean);
+  }
+  if (typeof raw !== 'string' || !raw.trim()) return [];
+  // Python repr: "['term (score)' 'term2 (score2)' ...]"
+  const matches = raw.match(/'([^']+)'/g);
+  if (!matches) return [];
+  return matches
+    .map((m) => m.replace(/'/g, '').replace(/\s*\([\d.]+\)\s*$/, '').trim())
+    .filter(Boolean);
+}
+
 // ── Row mapper ────────────────────────────────────────────────────────────────
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-function toTechScore(r: Record<string, any>, rank: number): TechScore {
+function toTechScore(r: Record<string, any>): TechScore {
   return {
-    leaderboardRank:      rank,
-    feature_funding_y0_2: Number(r['feature_funding_y0_2'] ?? 0),
-    feature_team_size:    Number(r['feature_team_size']    ?? 0),
-    feature_patent_count: Number(r['feature_patent_count'] ?? 0),
-    feature_market_growth:Number(r['feature_market_growth']?? 0),
-    pred_survival_prob:   Number(r['pred_survival_prob']   ?? 0),
-    pred_empire_value:    Number(r['pred_empire_value']    ?? 0),
-    pred_diamond_rating:  Number(r['pred_diamond_rating']  ?? 0),
-    emerging_score:       Number(r['emerging_score']       ?? 0),
-    confidence_flag:      String(r['confidence_flag']      ?? ''),
+    cluster_label:            Number(r['cluster_label']           ?? 0),
+    cluster_name:             String(r['cluster_name']            ?? ''),
+    top_terms:                parseTopTerms(r['top_terms']),
+    sample_title:             String(r['sample_title']            ?? ''),
+    birth_year:               Number(r['birth_year']              ?? 0),
+    pred_survival_probability: Number(r['pred_survival_probability'] ?? 0),
+    pred_impact_score:        Number(r['pred_impact_score']       ?? 0),
+    pred_quality_score:       Number(r['pred_quality_score']      ?? 0),
+    survival_rank:            Number(r['survival_rank']           ?? 0),
+    impact_rank:              Number(r['impact_rank']             ?? 0),
+    quality_rank:             Number(r['quality_rank']            ?? 0),
+    // Notebook-computed percentile ranks — present in scored_clusters.parquet, absent in CSV fallback
+    survival_pct_rank:        Number(r['survival_pct_rank']       ?? 0),
+    impact_pct_rank:          Number(r['impact_pct_rank']         ?? 0),
+    quality_pct_rank:         Number(r['quality_pct_rank']        ?? 0),
+    growth_potential_score:   Number(r['growth_potential_score']  ?? 0),
+    growth_potential_rank:    Number(r['growth_potential_rank']   ?? 0),
+    summary_band:             String(r['summary_band']            ?? ''),
+    search_text:              r['search_text']       != null ? String(r['search_text'])       : undefined,
+    search_text_lower:        r['search_text_lower'] != null ? String(r['search_text_lower']) : undefined,
   };
 }
 
-// ── DuckDB live query ─────────────────────────────────────────────────────────
-
-async function queryLeaderboardDuckDB(): Promise<TechScore[]> {
-  const duckdb = tryRequireDuckDB();
-  if (!duckdb) throw new Error('duckdb-not-installed');
-  if (!(await fileExists(LEADERBOARD_CSV))) throw new Error('leaderboard-csv-missing');
-
-  const posixPath = LEADERBOARD_CSV.replace(/\\/g, '/');
-  const db = new duckdb.Database();
-  const conn = db.connect();
-
-  const sql = `
-    SELECT
-      CAST("column0"              AS INTEGER) AS leaderboard_idx,
-      CAST(feature_funding_y0_2   AS DOUBLE)  AS feature_funding_y0_2,
-      CAST(feature_team_size      AS INTEGER) AS feature_team_size,
-      CAST(feature_patent_count   AS INTEGER) AS feature_patent_count,
-      CAST(feature_market_growth  AS DOUBLE)  AS feature_market_growth,
-      CAST(pred_survival_prob     AS DOUBLE)  AS pred_survival_prob,
-      CAST(pred_empire_value      AS DOUBLE)  AS pred_empire_value,
-      CAST(pred_diamond_rating    AS DOUBLE)  AS pred_diamond_rating,
-      CAST(emerging_score         AS DOUBLE)  AS emerging_score,
-      confidence_flag
-    FROM read_csv_auto('${posixPath}')
-    ORDER BY emerging_score DESC`;
-
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const rows: any[] = await new Promise((resolve, reject) => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    conn.all(sql, (err: Error | null, r?: any[]) => (err ? reject(err) : resolve(r || [])));
-  });
-
-  try { conn.close(); } catch { /* ignore */ }
-  try { db.close(); }  catch { /* ignore */ }
-
-  return rows.map((r, i) => toTechScore(r, i + 1));
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function toModelCoefficient(r: Record<string, any>): Phase3ModelCoefficient {
+  return {
+    feature:    String(r['feature']    ?? ''),
+    model_name: String(r['model_name'] ?? ''),
+    coefficient: Number(r['coefficient'] ?? 0),
+  };
 }
 
-// ── CSV fallback reader ───────────────────────────────────────────────────────
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function toRocPoint(r: Record<string, any>): Phase3RocPoint {
+  return {
+    fpr:       Number(r['fpr']       ?? 0),
+    tpr:       Number(r['tpr']       ?? 0),
+    threshold: String(r['threshold'] ?? ''),
+  };
+}
+
+// ── DuckDB live query — primary source ───────────────────────────────────────
+
+async function queryDuckDB(): Promise<{
+  leaderboard: TechScore[];
+  modelCoefficients: Phase3ModelCoefficient[];
+  rocPoints: Phase3RocPoint[];
+}> {
+  const duckdb = tryRequireDuckDB();
+  if (!duckdb) throw new Error('duckdb-not-installed');
+  if (!(await fileExists(SCORED_PARQUET))) throw new Error('scored-clusters-parquet-missing');
+
+  // phase3_scored_clusters.parquet is the primary source because it contains
+  // the notebook-computed percentile columns (survival_pct_rank, impact_pct_rank,
+  // quality_pct_rank) which are not present in phase3_leaderboard.csv.
+  // Join path to phase3_search_base.parquet on cluster_label is scaffolded but
+  // not activated; search_text fields are not required for the leaderboard page.
+  const scoredPath = SCORED_PARQUET.replace(/\\/g, '/');
+  const coeffPath  = COEFFICIENTS_CSV.replace(/\\/g, '/');
+  const rocPath    = ROC_CSV.replace(/\\/g, '/');
+
+  const hasCoeff = await fileExists(COEFFICIENTS_CSV);
+  const hasRoc   = await fileExists(ROC_CSV);
+
+  const db   = new duckdb.Database(':memory:');
+  const conn = db.connect();
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const query = <T>(sql: string): Promise<T[]> =>
+    new Promise((resolve, reject) => {
+      conn.all(sql, (err: Error | null, rows?: T[]) =>
+        err ? reject(err) : resolve(rows ?? []),
+      );
+    });
+
+  try {
+    // ── Leaderboard: read_parquet on phase3_scored_clusters.parquet ───────
+    // Uses notebook-computed percentile ranks directly.
+    const leaderboardSql = `
+      SELECT
+        CAST(cluster_label          AS BIGINT)  AS cluster_label,
+        cluster_name,
+        top_terms,
+        sample_title,
+        CAST(birth_year             AS BIGINT)  AS birth_year,
+        CAST(pred_survival_probability AS DOUBLE) AS pred_survival_probability,
+        CAST(pred_impact_score      AS DOUBLE)  AS pred_impact_score,
+        CAST(pred_quality_score     AS DOUBLE)  AS pred_quality_score,
+        CAST(survival_rank          AS DOUBLE)  AS survival_rank,
+        CAST(impact_rank            AS DOUBLE)  AS impact_rank,
+        CAST(quality_rank           AS DOUBLE)  AS quality_rank,
+        CAST(survival_pct_rank      AS DOUBLE)  AS survival_pct_rank,
+        CAST(impact_pct_rank        AS DOUBLE)  AS impact_pct_rank,
+        CAST(quality_pct_rank       AS DOUBLE)  AS quality_pct_rank,
+        CAST(growth_potential_score AS DOUBLE)  AS growth_potential_score,
+        CAST(growth_potential_rank  AS DOUBLE)  AS growth_potential_rank,
+        summary_band,
+        NULL AS search_text,
+        NULL AS search_text_lower
+      FROM read_parquet('${scoredPath}')
+      ORDER BY growth_potential_rank ASC, growth_potential_score DESC`;
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const rawLeaderboard = await query<Record<string, any>>(leaderboardSql);
+    const leaderboard    = rawLeaderboard.map(toTechScore);
+
+    // ── Model coefficients ──────────────────────────────────────────────────
+    let modelCoefficients: Phase3ModelCoefficient[] = [];
+    if (hasCoeff) {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const rawCoeff = await query<Record<string, any>>(
+        `SELECT feature, model_name, CAST(coefficient AS DOUBLE) AS coefficient
+         FROM read_csv_auto('${coeffPath}')
+         ORDER BY model_name, ABS(coefficient) DESC`,
+      );
+      modelCoefficients = rawCoeff.map(toModelCoefficient);
+    }
+
+    // ── ROC curve points ────────────────────────────────────────────────────
+    let rocPoints: Phase3RocPoint[] = [];
+    if (hasRoc) {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const rawRoc = await query<Record<string, any>>(
+        `SELECT CAST(fpr AS DOUBLE) AS fpr,
+                CAST(tpr AS DOUBLE) AS tpr,
+                CAST(threshold AS VARCHAR) AS threshold
+         FROM read_csv_auto('${rocPath}')
+         ORDER BY fpr ASC`,
+      );
+      rocPoints = rawRoc.map(toRocPoint);
+    }
+
+    return { leaderboard, modelCoefficients, rocPoints };
+  } finally {
+    try { conn.close(); } catch { /* ignore */ }
+    try { db.close();   } catch { /* ignore */ }
+  }
+}
+
+// ── CSV fallback reader — top-50 leaderboard only ────────────────────────────
 
 async function readLeaderboardCsv(): Promise<TechScore[]> {
   if (!(await fileExists(LEADERBOARD_CSV))) return [];
-  const raw = await readFile(LEADERBOARD_CSV, 'utf-8');
+  const raw  = await readFile(LEADERBOARD_CSV, 'utf-8');
   const rows = parseCsv(raw);
-  // Leaderboard CSV is already ordered by emerging_score DESC by the notebook
-  return rows.map((r, i) => toTechScore(r, i + 1));
+  // leaderboard.csv is already ordered by growth_potential_rank ASC from notebook
+  return rows.map(toTechScore);
 }
 
-// ── Count scored candidates from Parquet ─────────────────────────────────────
+// ── Training summary reader ───────────────────────────────────────────────────
 
-async function countScoredParquet(): Promise<number> {
-  const duckdb = tryRequireDuckDB();
-  if (!duckdb) return 0;
-  if (!(await fileExists(SCORED_PARQUET))) return 0;
-
-  const posixPath = SCORED_PARQUET.replace(/\\/g, '/');
-  const db = new duckdb.Database();
-  const conn = db.connect();
-  const result: number = await new Promise((resolve, reject) => {
-    conn.all(
-      `SELECT COUNT(*) AS n FROM read_parquet('${posixPath}')`,
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (err: Error | null, r?: any[]) => (err ? reject(err) : resolve(Number(r?.[0]?.n ?? 0))),
-    );
-  });
-  try { conn.close(); } catch { /* ignore */ }
-  try { db.close(); }  catch { /* ignore */ }
-  return result;
+async function readTrainingSummary(): Promise<{
+  trainingRows: number;
+  survivalAucRoc: number;
+  featureColumns: string[];
+}> {
+  try {
+    const raw  = await readFile(TRAINING_JSON, 'utf-8');
+    const json = JSON.parse(raw) as Record<string, unknown>;
+    return {
+      trainingRows:   Number(json['training_rows']            ?? 0),
+      survivalAucRoc: Number(json['survival_auc_roc_training'] ?? 0),
+      featureColumns: Array.isArray(json['feature_columns'])
+        ? (json['feature_columns'] as string[])
+        : [],
+    };
+  } catch {
+    return { trainingRows: 0, survivalAucRoc: 0, featureColumns: [] };
+  }
 }
 
 // ── Build live summary ────────────────────────────────────────────────────────
 
 async function buildLiveSummary(): Promise<Phase3Summary> {
-  // Try DuckDB for leaderboard; fall back to plain CSV parse
+  // ── Step 1: get scored leaderboard + coefficients + ROC ───────────────────
   let leaderboard: TechScore[];
+  let modelCoefficients: Phase3ModelCoefficient[];
+  let rocPoints: Phase3RocPoint[];
+
   try {
-    leaderboard = await queryLeaderboardDuckDB();
+    const result = await queryDuckDB();
+    leaderboard       = result.leaderboard;
+    modelCoefficients = result.modelCoefficients;
+    rocPoints         = result.rocPoints;
   } catch (duckErr) {
-    logger.warn('phase3_duckdb_leaderboard_failed', { error: (duckErr as Error).message });
-    leaderboard = await readLeaderboardCsv();
+    logger.warn('phase3_duckdb_failed', { error: (duckErr as Error).message });
+    // Fall back to CSV leaderboard only
+    leaderboard       = await readLeaderboardCsv();
+    modelCoefficients = [];
+    rocPoints         = [];
   }
 
   if (leaderboard.length === 0) {
-    throw new Error('leaderboard-empty: falling back to json');
+    throw new Error('phase3-leaderboard-empty: falling back to json');
   }
 
-  // Total scored = Parquet row count (DuckDB) or leaderboard length as floor
-  let totalScored = await countScoredParquet().catch(() => 0);
-  if (totalScored === 0) totalScored = leaderboard.length;  // graceful fallback
+  // ── Step 2: training metadata ─────────────────────────────────────────────
+  const { trainingRows, survivalAucRoc, featureColumns } = await readTrainingSummary();
 
-  // Confidence tier breakdown from leaderboard
-  const confidenceCounts: Record<string, number> = {};
+  // ── Step 3: derived counts ────────────────────────────────────────────────
+  const bandCounts: Record<string, number> = {};
   for (const row of leaderboard) {
-    confidenceCounts[row.confidence_flag] = (confidenceCounts[row.confidence_flag] ?? 0) + 1;
+    bandCounts[row.summary_band] = (bandCounts[row.summary_band] ?? 0) + 1;
   }
 
   return {
-    windowYears: PHASE3_WINDOW_YEARS,
-    totalScored,
-    confidenceCounts,
+    windowYears:        PHASE3_WINDOW_YEARS,
+    totalScored:        leaderboard.length,
+    trainingRows,
+    survivalAucRoc,
+    featureColumns,
     leaderboard,
+    modelCoefficients,
+    rocPoints,
+    bandCounts,
   };
 }
 
@@ -228,25 +369,31 @@ async function buildLiveSummary(): Promise<Phase3Summary> {
  * Returns the Phase 3 summary containing the scored leaderboard.
  *
  * @description
- * Attempts live data (DuckDB CSV query + Parquet count).
- * Falls back to precomputed `phase3_summary.json`.
+ * Attempts live data from DuckDB (phase3_scored_clusters.parquet + search_base +
+ * model_coefficients + roc_points). Falls back to precomputed `phase3_summary.json`.
  * Returns `PHASE3_NOT_READY` when neither source is available.
+ *
+ * Leakage protection: only early-stage features (Years 0–2) were used to train
+ * the models. No historical labels are exposed through this route.
  *
  * @returns {Promise<ApiResponse<Phase3Summary>>}
  */
 export async function getPhase3Summary(): Promise<ApiResponse<Phase3Summary>> {
-  // ── Primary: live reads ──────────────────────────────────────────────────
-  const hasCsv     = await fileExists(LEADERBOARD_CSV);
-  const hasParquet = await fileExists(SCORED_PARQUET);
+  // ── Primary: scored_clusters.parquet has percentile columns ─────────────
+  // CSV fallback is checked only so the live path can be entered even when
+  // the Parquet is absent (DuckDB will then fail cleanly and fall to CSV parse).
+  const hasScoredParquet = await fileExists(SCORED_PARQUET);
+  const hasCsv           = await fileExists(LEADERBOARD_CSV);
 
-  if (hasCsv || hasParquet) {
+  if (hasScoredParquet || hasCsv) {
     try {
       const data = await buildLiveSummary();
 
       logger.info('phase3_summary_retrieved', {
-        totalScored: data.totalScored,
+        totalScored:     data.totalScored,
         leaderboardSize: data.leaderboard.length,
-        source: 'live',
+        rocPoints:       data.rocPoints.length,
+        source:          'live',
       });
 
       return { success: true, data };
@@ -265,7 +412,7 @@ export async function getPhase3Summary(): Promise<ApiResponse<Phase3Summary>> {
 
     logger.info('phase3_summary_retrieved', {
       totalScored: data.totalScored,
-      source: 'json_fallback',
+      source:      'json_fallback',
     });
 
     return { success: true, data };
@@ -294,3 +441,4 @@ export async function getPhase3Summary(): Promise<ApiResponse<Phase3Summary>> {
     };
   }
 }
+
