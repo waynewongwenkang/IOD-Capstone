@@ -1,10 +1,10 @@
-# Patent Technology Evolution — Research Capstone
+﻿# Patent Technology Evolution — Research Capstone
 
 > Distinguishing long-term technology growth from short-lived trends using early-stage patent signals.
 
 **Research Question:** Can early-stage signals from technology data be used to estimate which technologies are more likely to experience long-term growth?
 
-![Status](https://img.shields.io/badge/status-in--progress-yellow)
+![Status](https://img.shields.io/badge/status-complete-brightgreen)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.3-blue)
 ![Next.js](https://img.shields.io/badge/Next.js-14-black)
 ![Python](https://img.shields.io/badge/Python-3.10+-green)
@@ -12,65 +12,102 @@
 
 ---
 
-## System Overview
+## Overview
 
-The system is structured as three sequential analytical phases:
+This project studies how technologies emerge and evolve over time. It analyses structured patent data from the USPTO to distinguish technologies with **sustained long-term growth** from those that are **short-lived or transient**. The system is designed for analysis and interpretation — not prediction or production deployment.
 
-| Phase | Goal | Outputs |
-|-------|------|---------|
-| **Phase 1** | Technology identification and growth tracking (NLP + clustering) | `cluster_assignments.parquet`, `growth_series.parquet`, `phase1_summary.json` |
-| **Phase 2** | Drivers of sustained growth (early-stage features + interpretable model) | `phase2_features_complete.parquet`, `phase2_model_coefficients.csv`, `phase2_summary.json` |
-| **Phase 3** | Assessment of emerging technologies (relative likelihood scoring) | `likelihood_scores.parquet`, `scoring_summary.json` |
-
-No backward information flow between phases. No future-data leakage.
-
----
-
-## Dataset
-
-- **Source:** PatentView (USPTO)
-- **Records:** 9,361,444 patents
-- **Coverage:** 1976–2025
-- **Fields used:** title, abstract, publicationYear, forward citations
+The objective is not to predict absolute success, but to produce **relative likelihood scores** based on early observable patterns.
 
 ---
 
 ## Central Hypotheses
 
 **H1 — Citation Influence Hypothesis**
-Technology clusters accumulating higher forward citations per patent are more likely to exhibit sustained long-term growth.
+Technology clusters that accumulate higher forward citations per patent are more likely to exhibit sustained long-term growth.
 
 **H2 — Early Signal Hypothesis**
-Early-stage citation intensity (within a fixed post-publication window) is positively associated with sustained growth likelihood.
+Early-stage citation intensity, measured within a fixed post-publication window, is positively associated with the likelihood of sustained growth in a technology cluster.
+
+Citations are treated as a proxy for technological influence, not economic success.
+
+---
+
+## Dataset
+
+| Property | Value |
+|----------|-------|
+| **Source** | [PatentView (USPTO)](https://patentsview.org) |
+| **Records** | 9,361,444 patents |
+| **Coverage** | 1976–2025 |
+| **Fields used** | title, abstract, publication year, forward citations, CPC classifications |
+
+All processed datasets and intermediate outputs are stored in **Parquet format** for reproducibility and efficient querying.
+
+---
+
+## System Architecture
+
+The system runs as three sequential analytical phases. No backward information flow is permitted between phases.
+
+| Phase | Objective | Key Outputs |
+|-------|-----------|-------------|
+| **Phase 1** | Technology identification and growth tracking via NLP clustering | `cluster_assignments.parquet`, `growth_series.parquet`, `phase1_summary.json` |
+| **Phase 2** | Drivers of sustained growth via early-stage features and interpretable modelling | `phase2_features_complete.parquet`, `phase2_model_coefficients.csv`, `phase2_summary.json` |
+| **Phase 3** | Assessment of emerging technologies via relative likelihood scoring | `likelihood_scores.parquet`, `scoring_summary.json` |
+
+### Phase 1 — Technology Identification
+
+- Cleans and normalises patent titles and abstracts
+- Converts text to numerical vectors (TF-IDF + dimensionality reduction)
+- Groups patents into technology clusters using MiniBatchKMeans
+- Constructs annual patent-count growth series per cluster
+
+### Phase 2 — Drivers of Sustained Growth
+
+Extracts early-stage features using only the first `EARLY_WINDOW_YEARS` years per cluster:
+
+- Early patent growth rate
+- Growth volatility
+- Initial cluster size
+- Early citation intensity (forward citations per patent)
+- Citation-weighted impact per year
+
+Trains an interpretable model (logistic regression / decision tree) to identify which early signals associate with sustained growth. Interpretability is prioritised over performance optimisation.
+
+### Phase 3 — Assessment of Emerging Technologies
+
+Applies the Phase 2 learned relationships to recent and emerging technology clusters using **early-stage data only**. Produces relative growth likelihood scores and comparative rankings.
 
 ---
 
 ## Tech Stack
 
-Python (Colab — Prototyping & Modelling)
-• pandas — data manipulation
-• numpy — numerical computation
-• scikit-learn — clustering & modelling (TF‑IDF vectorization, MiniBatchKMeans, TruncatedSVD, PCA)
-• scipy — scientific & statistical routines
-• statsmodels — statistical modelling and tests
-• matplotlib — plotting
-• seaborn — plotting & visualisation
-• sentence_transformers — embeddings
-• hdbscan — density-based clustering
-• joblib — model persistence
-• tqdm — progress bars
+### Python — Analysis & Modelling (Colab / Jupyter)
 
-API Layer (Next.js)
-• TypeScript — typed API routes
-• JSON — API responses consumed by the UI
+| Library | Purpose |
+|---------|---------|
+| `pandas` | Data manipulation |
+| `numpy` | Numerical computation |
+| `scikit-learn` | TF-IDF, MiniBatchKMeans, TruncatedSVD, PCA, logistic regression |
+| `scipy` | Scientific and statistical routines |
+| `statsmodels` | Statistical modelling and hypothesis tests |
+| `sentence_transformers` | Semantic embeddings |
+| `hdbscan` | Density-based clustering |
+| `matplotlib` / `seaborn` | Visualisation |
+| `joblib` | Model persistence |
 
-UI Layer (Next.js / React)
-• React — component-based interface
-• Tailwind CSS — styling
-• Framer Motion — subtle animations
+### Application Layer (Next.js 14 / TypeScript)
 
-Notes
-- The notebooks and Colab prototypes contain the primary Python analysis and modelling code. The application serves precomputed summaries to the UI.
+| Library | Purpose |
+|---------|---------|
+| `Next.js 14` | App Router, server-side rendering, API routes |
+| `React 18` | Component-based UI |
+| `TypeScript 5.3` | Strict type safety |
+| `DuckDB (Node)` | Live Parquet queries in API routes |
+| `Recharts` | Data visualisation |
+| `Framer Motion` | Subtle UI animations |
+| `Zod` | Runtime schema validation |
+| `Tailwind CSS` | Utility-first styling |
 
 ---
 
@@ -78,9 +115,9 @@ Notes
 
 ### Prerequisites
 
-- Node.js 20 or higher
-- npm 10 or higher
-- Python 3.10+ with `pip` (for running pipeline notebooks and export tools)
+- Node.js 20+
+- npm 10+
+- Python 3.10+ with `pip` (for pipeline notebooks and export tools)
 - Git
 
 ### Installation
@@ -91,16 +128,17 @@ cd IOD-Capstone
 npm ci
 ```
 
-### Generate Phase 1 Summary (first-time setup)
+### First-Time Setup — Generate Phase Summaries
 
-Drop Phase 1 Parquet outputs into `data/outputs/phase1/`, then:
+Drop the Parquet outputs into `data/outputs/phaseN/`, then run the export tools:
 
 ```bash
 pip install pandas pyarrow
-python tools/export_phase1_summary.py
-```
 
-This writes `data/outputs/phase1/phase1_summary.json`.
+python tools/export_phase1_summary.py   # -> data/outputs/phase1/phase1_summary.json
+python tools/export_phase2_summary.py   # -> data/outputs/phase2/phase2_summary.json
+python tools/export_phase3_summary.py   # -> data/outputs/phase3/scoring_summary.json
+```
 
 ### Start Development Server
 
@@ -110,36 +148,31 @@ npm run dev
 
 Visit `http://localhost:3000`.
 
-### Live Parquet Queries via DuckDB
+### Live Parquet Queries
 
-`duckdb` (Node) is already installed. The Phase 1 API route can query Parquet files directly — no export step required:
+The Phase 1 API route supports both fast JSON responses and live DuckDB queries:
 
 ```bash
-# Uses precomputed JSON (fast)
+# Fast — reads precomputed JSON summary
 curl http://localhost:3000/api/phase1/summary
 
-# Queries Parquet live via DuckDB
+# Live — queries Parquet files directly via DuckDB
 curl http://localhost:3000/api/phase1/summary?live=1
 ```
 
+If `phase1_summary.json` is absent, the route falls back to live mode automatically.
+
 ---
 
-## Development Workflow
-
-### Available Scripts
+## Available Scripts
 
 ```bash
 # Development
-npm run dev              # Start dev server (http://localhost:3000)
-npm run build            # Build for production
+npm run dev              # Start dev server at http://localhost:3000
+npm run build            # Production build
 npm run start            # Start production server
-npm run lint             # Run ESLint
-npm run type-check       # TypeScript type checking
-
-# Database
-npm run db:generate      # Generate Prisma client
-npm run db:migrate       # Run pending migrations
-npm run db:seed          # Seed test data
+npm run lint             # ESLint
+npm run type-check       # TypeScript type checking (no emit)
 
 # Testing
 npm run test             # Run all tests
@@ -147,75 +180,47 @@ npm run test:watch       # Watch mode
 npm run test:coverage    # Coverage report
 ```
 
-### Project Structure
+---
+
+## Project Structure
 
 ```
 ├── app/                          # Next.js App Router
 │   ├── api/
-│   │   ├── phase1/summary/      # GET /api/phase1/summary (JSON + DuckDB live)
-│   │   ├── health/
-│   │   └── metrics/
+│   │   ├── phase1/summary/      # GET /api/phase1/summary (JSON-first + DuckDB live)
+│   │   ├── phase2/summary/      # GET /api/phase2/summary
+│   │   ├── phase3/summary/      # GET /api/phase3/summary
+│   │   ├── health/              # GET /api/health
+│   │   └── metrics/             # GET /api/metrics
 │   ├── components/
-│   │   ├── phases/              # Phase-specific UI components
+│   │   ├── phases/              # Phase-specific display components
+│   │   ├── ui/                  # Base UI elements
 │   │   └── layout/              # NavBar
-│   ├── dashboard/               # Metrics dashboard
 │   ├── cv/                      # CV profile page (/cv)
+│   ├── dashboard/               # Metrics dashboard
 │   └── page.tsx                 # Landing page
+├── constants/
+│   └── analysis.ts              # EARLY_WINDOW_YEARS, PHASES, etc.
 ├── data/
 │   ├── raw/                     # Raw PatentView / USPTO source files
 │   └── outputs/
 │       ├── phase1/              # cluster_assignments.parquet, growth_series.parquet, phase1_summary.json
-│       ├── phase2/              # phase2_features_complete.parquet, phase2_model_coefficients.csv
-│       └── phase3/              # likelihood_scores.parquet
+│       ├── phase2/              # phase2_features_complete.parquet, phase2_model_coefficients.csv, phase2_summary.json
+│       └── phase3/              # likelihood_scores.parquet, scoring_summary.json
+├── lib/                         # Server-side utilities and service modules
 ├── notebooks/
 │   ├── phase1/                  # Phase 1 clustering notebooks
-│   ├── phase2/                  # Phase 2 feature engineering + modeling notebooks
+│   ├── phase2/                  # Phase 2 feature engineering + modelling notebooks
 │   └── phase3/                  # Phase 3 scoring notebooks
 ├── tools/
-│   ├── export_phase1_summary.py # Parquet → phase1_summary.json
-│   └── export_phase2_summary.py # Parquet + CSV → phase2_summary.json
-├── lib/                         # Server-side utilities
+│   ├── export_phase1_summary.py # Parquet -> phase1_summary.json
+│   ├── export_phase2_summary.py # Parquet + CSV -> phase2_summary.json
+│   └── export_phase3_summary.py # Parquet -> scoring_summary.json
 ├── types/                       # TypeScript domain types
-├── constants/                   # EARLY_WINDOW_YEARS, PHASES, etc.
-├── __tests__/                   # Unit and integration tests
+├── __tests__/
+│   ├── unit/                    # Unit tests (schemas, feature logic)
+│   └── integration/             # Integration tests (API endpoints)
 └── docs/                        # Technical documentation
-```
-
-## Accessibility notes
-
-- Automated accessibility audits: a headless audit script is available at `tools/a11y/audit_dashboard.js` which runs axe-core against `http://localhost:3000/dashboard` and writes `tmp_a11y_report.json` with results.
-- LocalStorage key: the dashboard persists UI state under `dashboard:phase1` with shape `{ selectedIds: number[], colorMap: Record<number,string> }`.
-- Recent accessibility fixes applied:
-  - Increased color contrast of primary blue elements (updated to `#1f6ed6`) across the dashboard and intro CTAs.
-  - Improved link distinguishability and keyboard operability for chart legend and cluster list (Enter/Space toggles).
-
-Please re-run the audit script after local changes to verify there are no regressions.
-
-CI integration
--------------
-
-An automated accessibility audit runs on pull requests and pushes to `main` using the workflow at `.github/workflows/accessibility-audit.yml`. The workflow builds the app, starts a production server, runs the headless audit, uploads `tmp_a11y_report.json` as an artifact, and fails the job if the audit detects violations.
-
-### Environment Variables Reference
-
-```bash
-# Database Configuration
-DATABASE_URL=                   # PostgreSQL connection string
-SUPABASE_SERVICE_ROLE_KEY=     # Supabase admin key
-
-# API Configuration
-API_KEY_SECRET=                 # Secret key for API authentication
-NODE_ENV=                       # development | production | test
-
-# Logging
-LOG_LEVEL=                      # debug | info | warn | error
-
-# Feature Flags
-FEATURE_INGEST_ENABLED=        # true | false
-
-# Supabase (Next.js Client)
-NEXT_PUBLIC_SUPABASE_URL=      # Supabase project URL
-NEXT_PUBLIC_SUPABASE_ANON_KEY= # Supabase anonymous key
 ```
 
 ---
@@ -224,38 +229,28 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY= # Supabase anonymous key
 
 | Method | Route | Description |
 |--------|-------|-------------|
-| `GET` | `/api/phase1/summary` | Phase 1 clusters + growth series (JSON) |
-| `GET` | `/api/phase1/summary?live=1` | Phase 1 live Parquet query via **DuckDB** |
+| `GET` | `/api/phase1/summary` | Phase 1 clusters and growth series (JSON) |
+| `GET` | `/api/phase1/summary?live=1` | Phase 1 live Parquet query via DuckDB |
+| `GET` | `/api/phase2/summary` | Phase 2 feature drivers and model summary |
+| `GET` | `/api/phase3/summary` | Phase 3 likelihood scores and rankings |
 | `GET` | `/api/health` | Health check |
 | `GET` | `/api/metrics` | System metrics |
 
-### DuckDB live query behaviour
-
-- Default (no `?live=1`): reads from precomputed `data/outputs/phase1/phase1_summary.json` — fast & no dependencies beyond the JSON file.
-- `?live=1`: opens `growth_series.parquet` and `cluster_assignments.parquet` with DuckDB, runs SQL aggregations, returns the same `Phase1Summary` shape.
-- If JSON is missing, the route automatically falls back to live mode.
-- If `duckdb` Node module is missing, the route returns `DUCKDB_NOT_INSTALLED` with a helpful message.
-
-For detailed API documentation, see [docs/API.md](docs/API.md).
+All routes follow a **JSON-first / DuckDB live-query** pattern:
+- **Default:** reads a precomputed JSON summary — fast, no runtime dependencies
+- **`?live=1`:** queries Parquet files directly via the DuckDB Node module
+- **Auto-fallback:** if the JSON summary is absent, the route switches to live mode automatically
 
 ---
 
 ## Testing
 
-### Run Tests
-
 ```bash
-# All tests
-npm run test
-
-# Watch mode
-npm run test:watch
-
-# Coverage report
-npm run test:coverage
+npm run test             # All tests
+npm run test:coverage    # With coverage report
 ```
 
-### Test Structure
+Tests are organised under `__tests__/`:
 
 ```
 __tests__/
@@ -263,210 +258,76 @@ __tests__/
 │   ├── schemas.test.ts           # Zod schema validation
 │   └── ingest-service.test.ts    # Business logic
 └── integration/
-    └── ingest-api.test.ts        # API endpoint tests
+    └── ingest-api.test.ts        # API endpoint integration
 ```
 
-### Test Coverage
+**Testing priorities:**
 
-Current coverage targets:
-- Branches: 70%
-- Functions: 70%
-- Lines: 70%
-- Statements: 70%
+1. Feature correctness — growth rate, volatility, initial size, citation intensity
+2. Leakage prevention — early-stage window enforced in all feature functions
+3. Determinism — seeded outputs stable across runs
+4. Data validation — schema checks on patent records and phase outputs
 
 ---
 
-## Deployment
+## Environment Variables
 
-### Local Testing
+Create a `.env.local` file at the project root. Never commit secrets to version control.
 
 ```bash
-# Build
-npm run build
+# Database
+DATABASE_URL=                    # PostgreSQL connection string (if using Prisma)
 
-# Start production build
-npm run start
+# Supabase (optional)
+NEXT_PUBLIC_SUPABASE_URL=        # Supabase project URL
+NEXT_PUBLIC_SUPABASE_ANON_KEY=   # Supabase anonymous key (client-safe)
+SUPABASE_SERVICE_ROLE_KEY=       # Supabase service role key (server-only)
 
-# Test health check
-curl http://localhost:3000/api/health \
-  -H "Authorization: Bearer $API_KEY_SECRET"
+# Application
+NODE_ENV=                        # development | production | test
+LOG_LEVEL=                       # debug | info | warn | error
 ```
-
-### Deploy to Vercel
-
-```bash
-# Install Vercel CLI
-npm install -g vercel
-
-# Deploy
-vercel deploy
-
-# Deploy to production
-vercel deploy --prod
-```
-
-### Deploy to Production
-
-See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for comprehensive production deployment guide including:
-
-- Supabase setup and configuration
-- Environment variables and secrets
-- Database migrations
-- CI/CD pipeline setup
-- Monitoring and alerting
-- Performance optimization
-- Security hardening
-- Rollback procedures
-
----
-
-## Monitoring & Observability
-
-### Metrics Dashboard
-
-Access at `https://your-domain.com/dashboard`
-
-Displays:
-- Total records ingested
-- Success/failure rates
-- Average latency
-- Request count
-- Source breakdown
-
-### Request Logging
-
-All requests are logged with:
-- Request ID (UUID)
-- Timestamp
-- Source
-- Success/failure counts
-- Latency measurements
-
-### Database Analytics
-
-Query metrics from Supabase:
-
-```sql
--- Latest ingest metrics
-SELECT * FROM ingest_metrics
-ORDER BY created_at DESC
-LIMIT 50;
-
--- Error analysis
-SELECT error_code, COUNT(*) 
-FROM validation_error_logs
-GROUP BY error_code;
-```
-
----
-
-## Performance
-
-### Throughput
-- **Target:** 1,000+ records/minute in typical operation
-- **Batch Processing:** 100 records/chunk
-- **Concurrent:** ~100 concurrent requests with connection pooling
-
-### Latency
-- **Small batches (<100):** < 2 seconds
-- **Medium batches (100-500):** 2-5 seconds
-- **Large batches (500+):** 5-15 seconds (configurable async)
-
-### Database
-- **Indexes:** Optimized on patent_id, publication_year, source, ingest_ts
-- **Connection Pooling:** Pgbouncer for connection management
-- **Transactions:** ACID-compliant batch inserts
-
----
-
-## Security
-
-### API Authentication
-- API key in `Authorization` header
-- Supports both `Bearer` and `ApiKey` schemes
-- Rate limiting: 100 requests/minute per key
-
-### Data Protection
-- No sensitive data in logs
-- Parameterized queries (Prisma ORM)
-- CORS configuration
-- Input validation and sanitization
-
-### Deployment
-- Environment variables for secrets
-- No hardcoded credentials
-- HTTPS only in production
-- Regular dependency updates
-
----
-
-## Troubleshooting
-
-### Database connection failed
-```bash
-# Verify DATABASE_URL format
-psql $DATABASE_URL -c "SELECT 1;"
-
-# Check Supabase dashboard for connection limits
-```
-
-### Rate limiting issues
-- Check request frequency
-- Implement exponential backoff
-- Consider upgrading API key tier
-
-### Slow ingestion
-- Check database connection pooling
-- Analyze slow queries with `EXPLAIN`
-- Reduce batch size
-- Monitor server resources
-
----
-
-## Contributing
-
-1. Create a feature branch
-2. Make changes following code standards
-3. Write/update tests
-4. Run linter and type checks
-5. Submit pull request
-
-### Code Standards
-- Follow TypeScript strict mode
-- Use absolute imports (`@/`)
-- Add JSDoc comments for public APIs
-- Write descriptive commit messages
-
----
-
-## Performance Optimization Tips
-
-### For High Throughput
-- Use larger batch sizes (500+ records)
-- Enable async processing
-- Implement request queuing
-- Consider sharding
-
-### For Low Latency
-- Use smaller batch sizes (50-100 records)
-- Enable response compression
-- Deploy regionally
-- Optimize database queries
-
-### For Cost Efficiency
-- Connection pooling
-- Cache frequently accessed metadata
-- Archive old metrics
-- Right-size database tier
 
 ---
 
 ## Reproducibility
 
-- Fixed random seeds in clustering and modeling notebooks
-- `EARLY_WINDOW_YEARS` constant defined in `constants/analysis.ts` — used across UI, feature engineering and scoring
-- Phase boundaries are strictly enforced: each phase only reads the previous phase's outputs
-- No data leakage: growth labels are derived post hoc and never used as Phase 1 inputs
+- Fixed random seeds are set in all clustering and modelling notebooks
+- `EARLY_WINDOW_YEARS` is defined in `constants/analysis.ts` and applied consistently across feature engineering, UI display, and Phase 3 scoring
+- Phase boundaries are strictly enforced: each phase reads only the previous phase's Parquet outputs
+- Growth labels are derived post hoc from the empirical distribution and are never used as Phase 1 inputs
+
+---
+
+## Deployment
+
+### Vercel (Recommended)
+
+```bash
+npm install -g vercel
+vercel deploy --prod
+```
+
+Set all environment variables in the Vercel project dashboard before deploying. For a full production guide including database setup and CI/CD, see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+
+---
+
+## Accessibility
+
+A headless audit script at `tools/a11y/audit_dashboard.js` runs axe-core against `http://localhost:3000/dashboard` and writes results to `tmp_a11y_report.json`. Re-run after local changes to check for regressions.
+
+A GitHub Actions workflow at `.github/workflows/accessibility-audit.yml` runs this audit on every pull request and push to `main`, uploading the report as a build artifact and failing the job if violations are detected.
+
+---
+
+## Documentation
+
+| Document | Description |
+|----------|-------------|
+| [docs/API.md](docs/API.md) | Full API reference |
+| [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | Production deployment guide |
+| [docs/technical-description.md](docs/technical-description.md) | Detailed technical methodology |
+| [docs/IMPLEMENTATION_SUMMARY.md](docs/IMPLEMENTATION_SUMMARY.md) | Implementation summary |
 
 ---
 
@@ -475,20 +336,8 @@ psql $DATABASE_URL -c "SELECT 1;"
 - [PatentView / USPTO](https://patentsview.org)
 - [Next.js Documentation](https://nextjs.org/docs)
 - [DuckDB Documentation](https://duckdb.org/docs)
-- [API Documentation](docs/API.md)
-- [Technical Description](docs/technical-description.md)
+- [scikit-learn Documentation](https://scikit-learn.org)
 
 ---
 
-## Changelog
-
-### 2026-02-28
-- Added DuckDB (Node) for live Parquet querying on `/api/phase1/summary?live=1`
-- Added `tools/export_phase2_summary.py` for Phase 2 features + model coefficients export
-- Moved Hypotheses block from Intro into Phase 2 section
-- Created `data/outputs/phase1`, `phase2`, `phase3` folders with README schemas
-- Generated `phase1_summary.json` from 9,361,444 patents across 200 clusters (1976–2025)
-
----
-
-**Last Updated:** 2026-02-28
+**Institute of Data — Capstone Project, 2026**
