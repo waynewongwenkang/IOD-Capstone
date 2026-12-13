@@ -1,7 +1,29 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import type { HypothesisEvidence } from '@/lib/phase2-findings-service';
+
+interface HypothesisEvidence {
+  id: string;
+  hypothesis: string;
+  predictor: string;
+  target: string;
+  estimate: number | null;
+  stdErr: number | null;
+  statLabel: string;
+  stat: number | null;
+  pValue: number | null;
+  ci95: string;
+  ci99: string;
+  significant: boolean;
+  interpretation?: string;
+  cardBg?: string;
+  cardBorder?: string;
+  accentColor?: string;
+  title?: string;
+  testType?: string;
+  result?: string;
+  takeaway?: string;
+}
 
 export default function FindingCardClient({ h }: { h: HypothesisEvidence }) {
   const mono: React.CSSProperties = { fontFamily: "'SF Mono', 'JetBrains Mono', monospace", fontSize: 12 };

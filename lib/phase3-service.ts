@@ -32,9 +32,13 @@
  */
 
 import { readFile, access } from 'fs/promises';
-import path from 'path';
 
 import { logger } from './logger';
+import {
+  resolveActivePhase3Run,
+  Phase3RunUnavailableError,
+  type ActivePhase3Run,
+} from './phase3-run';
 import type {
   ApiResponse,
   Phase3Summary,
@@ -42,20 +46,6 @@ import type {
   Phase3ModelCoefficient,
   Phase3RocPoint,
 } from '@/types';
-
-// ── File paths (exact v1 artefacts) ──────────────────────────────────────────
-
-const DATA_DIR = path.join(process.cwd(), 'data', 'outputs', 'phase3');
-
-// Primary source — scored_clusters.parquet has percentile columns (survival_pct_rank etc.)
-const SCORED_PARQUET    = path.join(DATA_DIR, 'phase3_scored_clusters.parquet');
-// CSV fallback — lacks percentile columns; pct_rank fields will be 0 when this path is taken
-const LEADERBOARD_CSV   = path.join(DATA_DIR, 'phase3_leaderboard.csv');
-// Optional support datasets (available for future extension)
-const COEFFICIENTS_CSV  = path.join(DATA_DIR, 'phase3_model_coefficients.csv');
-const ROC_CSV           = path.join(DATA_DIR, 'phase3_survival_roc_points.csv');
-const TRAINING_JSON     = path.join(DATA_DIR, 'phase3_training_summary.json');
-const SUMMARY_JSON      = path.join(DATA_DIR, 'phase3_summary.json');
 
 // ── Early-stage window — matches Phase 2 feature extraction (Years 0–2 = 3 yrs) ──
 
@@ -188,26 +178,21 @@ function toRocPoint(r: Record<string, any>): Phase3RocPoint {
 
 // ── DuckDB live query — primary source ───────────────────────────────────────
 
-async function queryDuckDB(): Promise<{
+async function queryDuckDB(run: ActivePhase3Run): Promise<{
   leaderboard: TechScore[];
   modelCoefficients: Phase3ModelCoefficient[];
   rocPoints: Phase3RocPoint[];
 }> {
   const duckdb = tryRequireDuckDB();
   if (!duckdb) throw new Error('duckdb-not-installed');
-  if (!(await fileExists(SCORED_PARQUET))) throw new Error('scored-clusters-parquet-missing');
+  if (!(await fileExists(run.files.scoredClustersParquet))) throw new Error('scored-clusters-parquet-missing');
 
-  // phase3_scored_clusters.parquet is the primary source because it contains
-  // the notebook-computed percentile columns (survival_pct_rank, impact_pct_rank,
-  // quality_pct_rank) which are not present in phase3_leaderboard.csv.
-  // Join path to phase3_search_base.parquet on cluster_label is scaffolded but
-  // not activated; search_text fields are not required for the leaderboard page.
-  const scoredPath = SCORED_PARQUET.replace(/\\/g, '/');
-  const coeffPath  = COEFFICIENTS_CSV.replace(/\\/g, '/');
-  const rocPath    = ROC_CSV.replace(/\\/g, '/');
+  const scoredPath = run.files.scoredClustersParquet.replace(/\\/g, '/');
+  const coeffPath  = run.files.modelCoefficientsCsv.replace(/\\/g, '/');
+  const rocPath    = run.files.survivalRocPointsCsv.replace(/\\/g, '/');
 
-  const hasCoeff = await fileExists(COEFFICIENTS_CSV);
-  const hasRoc   = await fileExists(ROC_CSV);
+  const hasCoeff = await fileExists(run.files.modelCoefficientsCsv);
+  const hasRoc   = await fileExists(run.files.survivalRocPointsCsv);
 
   const db   = new duckdb.Database(':memory:');
   const conn = db.connect();
@@ -286,23 +271,23 @@ async function queryDuckDB(): Promise<{
 
 // ── CSV fallback reader — top-50 leaderboard only ────────────────────────────
 
-async function readLeaderboardCsv(): Promise<TechScore[]> {
-  if (!(await fileExists(LEADERBOARD_CSV))) return [];
-  const raw  = await readFile(LEADERBOARD_CSV, 'utf-8');
+async function readLeaderboardCsv(run: ActivePhase3Run): Promise<TechScore[]> {
+  if (!(await fileExists(run.files.leaderboardCsv))) return [];
+  const raw  = await readFile(run.files.leaderboardCsv, 'utf-8');
   const rows = parseCsv(raw);
-  // leaderboard.csv is already ordered by growth_potential_rank ASC from notebook
+  // leaderboard.csv is already ordered by growth_potential_rank ASC from run export
   return rows.map(toTechScore);
 }
 
 // ── Training summary reader ───────────────────────────────────────────────────
 
-async function readTrainingSummary(): Promise<{
+async function readTrainingSummary(run: ActivePhase3Run): Promise<{
   trainingRows: number;
   survivalAucRoc: number;
   featureColumns: string[];
 }> {
   try {
-    const raw  = await readFile(TRAINING_JSON, 'utf-8');
+    const raw  = await readFile(run.files.trainingSummaryJson, 'utf-8');
     const json = JSON.parse(raw) as Record<string, unknown>;
     return {
       trainingRows:   Number(json['training_rows']            ?? 0),
@@ -318,31 +303,31 @@ async function readTrainingSummary(): Promise<{
 
 // ── Build live summary ────────────────────────────────────────────────────────
 
-async function buildLiveSummary(): Promise<Phase3Summary> {
+async function buildLiveSummary(run: ActivePhase3Run): Promise<Phase3Summary> {
   // ── Step 1: get scored leaderboard + coefficients + ROC ───────────────────
   let leaderboard: TechScore[];
   let modelCoefficients: Phase3ModelCoefficient[];
   let rocPoints: Phase3RocPoint[];
 
   try {
-    const result = await queryDuckDB();
+    const result = await queryDuckDB(run);
     leaderboard       = result.leaderboard;
     modelCoefficients = result.modelCoefficients;
     rocPoints         = result.rocPoints;
   } catch (duckErr) {
     logger.warn('phase3_duckdb_failed', { error: (duckErr as Error).message });
-    // Fall back to CSV leaderboard only
-    leaderboard       = await readLeaderboardCsv();
+    // Fall back to CSV leaderboard only within the SAME active run
+    leaderboard       = await readLeaderboardCsv(run);
     modelCoefficients = [];
     rocPoints         = [];
   }
 
   if (leaderboard.length === 0) {
-    throw new Error('phase3-leaderboard-empty: falling back to json');
+    throw new Error('phase3-leaderboard-empty: falling back to run summary json');
   }
 
   // ── Step 2: training metadata ─────────────────────────────────────────────
-  const { trainingRows, survivalAucRoc, featureColumns } = await readTrainingSummary();
+  const { trainingRows, survivalAucRoc, featureColumns } = await readTrainingSummary(run);
 
   // ── Step 3: derived counts ────────────────────────────────────────────────
   const bandCounts: Record<string, number> = {};
@@ -360,6 +345,20 @@ async function buildLiveSummary(): Promise<Phase3Summary> {
     modelCoefficients,
     rocPoints,
     bandCounts,
+    provenance: {
+      phase3RunId: run.phase3RunId,
+      phase2RunId: run.phase2RunId,
+      phase1RunId: run.phase1RunId,
+      taxonomyTrack: run.taxonomyTrack,
+      methodologyPath: run.methodologyPath,
+      methodologyLabel: run.methodologyLabel,
+      scoringWindow: run.scoringWindow,
+      volatilityDdofHistorical: run.volatilityDdofHistorical,
+      ddof0VsDdof1Impact: run.ddof0VsDdof1Impact,
+      inSampleTrainingSurvivalAucRoc: run.inSampleTrainingSurvivalAucRoc,
+      embeddingModel: run.embeddingModel,
+      limitations: run.limitations,
+    },
   };
 }
 
@@ -379,17 +378,33 @@ async function buildLiveSummary(): Promise<Phase3Summary> {
  * @returns {Promise<ApiResponse<Phase3Summary>>}
  */
 export async function getPhase3Summary(): Promise<ApiResponse<Phase3Summary>> {
-  // ── Primary: scored_clusters.parquet has percentile columns ─────────────
-  // CSV fallback is checked only so the live path can be entered even when
-  // the Parquet is absent (DuckDB will then fail cleanly and fall to CSV parse).
-  const hasScoredParquet = await fileExists(SCORED_PARQUET);
-  const hasCsv           = await fileExists(LEADERBOARD_CSV);
+  let run: ActivePhase3Run;
+  try {
+    run = resolveActivePhase3Run();
+  } catch (err) {
+    if (err instanceof Phase3RunUnavailableError) {
+      logger.error('phase3_run_resolution_failed', { code: err.code, message: err.message });
+      return {
+        success: false,
+        error: { code: err.code, message: err.message },
+      };
+    }
+    const message = err instanceof Error ? err.message : 'Unknown Phase 3 run error';
+    return {
+      success: false,
+      error: { code: 'PHASE3_RUN_UNAVAILABLE', message },
+    };
+  }
+
+  const hasScoredParquet = await fileExists(run.files.scoredClustersParquet);
+  const hasCsv           = await fileExists(run.files.leaderboardCsv);
 
   if (hasScoredParquet || hasCsv) {
     try {
-      const data = await buildLiveSummary();
+      const data = await buildLiveSummary(run);
 
       logger.info('phase3_summary_retrieved', {
+        phase3RunId:     run.phase3RunId,
         totalScored:     data.totalScored,
         leaderboardSize: data.leaderboard.length,
         rocPoints:       data.rocPoints.length,
@@ -400,17 +415,34 @@ export async function getPhase3Summary(): Promise<ApiResponse<Phase3Summary>> {
     } catch (liveErr) {
       logger.warn('phase3_live_read_failed', {
         error: (liveErr as Error).message,
-        hint: 'Falling back to phase3_summary.json',
+        hint: 'Falling back to active run phase3_summary.json',
       });
     }
   }
 
-  // ── Fallback: precomputed JSON ────────────────────────────────────────────
+  // ── Fallback: precomputed JSON within the SAME active run ─────────────────
   try {
-    const raw  = await readFile(SUMMARY_JSON, 'utf-8');
+    const raw  = await readFile(run.files.summaryJson, 'utf-8');
     const data = JSON.parse(raw) as Phase3Summary;
+    if (!data.provenance) {
+      data.provenance = {
+        phase3RunId: run.phase3RunId,
+        phase2RunId: run.phase2RunId,
+        phase1RunId: run.phase1RunId,
+        taxonomyTrack: run.taxonomyTrack,
+        methodologyPath: run.methodologyPath,
+        methodologyLabel: run.methodologyLabel,
+        scoringWindow: run.scoringWindow,
+        volatilityDdofHistorical: run.volatilityDdofHistorical,
+        ddof0VsDdof1Impact: run.ddof0VsDdof1Impact,
+        inSampleTrainingSurvivalAucRoc: run.inSampleTrainingSurvivalAucRoc,
+        embeddingModel: run.embeddingModel,
+        limitations: run.limitations,
+      };
+    }
 
     logger.info('phase3_summary_retrieved', {
+      phase3RunId: run.phase3RunId,
       totalScored: data.totalScored,
       source:      'json_fallback',
     });
@@ -421,14 +453,13 @@ export async function getPhase3Summary(): Promise<ApiResponse<Phase3Summary>> {
 
     if (isNotFound) {
       logger.warn('phase3_not_ready', {
-        hint: 'Run tools/export_phase3_summary.py after completing the Phase 3 notebook.',
+        phase3RunId: run.phase3RunId,
       });
       return {
         success: false,
         error: {
           code: 'PHASE3_NOT_READY',
-          message:
-            'Phase 3 data not yet available. Complete the Phase 3 notebook and run export_phase3_summary.py.',
+          message: `Phase 3 summary JSON not found for active run '${run.phase3RunId}'.`,
         },
       };
     }

@@ -26,13 +26,11 @@
 
 import { access, readFile } from 'fs/promises';
 import path from 'path';
-
-const PHASE2_DIR = path.join(process.cwd(), 'data', 'outputs', 'phase2');
-const PHASE2_DB_PATH = path.join(PHASE2_DIR, 'phase2.duckdb');
-const FOCAL_INFERENCE_CSV = path.join(PHASE2_DIR, 'phase2_focal_inference.csv');
-const RAW_COEFFICIENTS_CSV = path.join(PHASE2_DIR, 'phase2_coefficients_raw.csv');
-const STANDARDIZED_COEFFICIENTS_CSV = path.join(PHASE2_DIR, 'phase2_coefficients_standardized.csv');
-const PERFORMANCE_CSV = path.join(PHASE2_DIR, 'phase2_performance.csv');
+import {
+  resolveActivePhase2Run,
+  type ActivePhase2Run,
+  type Phase2AnchorFailure,
+} from '@/lib/phase2-run';
 
 const READ_WEAK = '#64748b';
 const READ_STRONG = '#22c55e';
@@ -132,10 +130,20 @@ export interface FindingsTestGroup {
   };
 }
 
+export interface FindingsProvenance {
+  phase2RunId: string;
+  phase1RunId: string;
+  taxonomyTrack: string;
+  methodologyLabel: string;
+  inSampleSurvivalAucRoc?: number;
+  anchorFailures: Phase2AnchorFailure[];
+}
+
 export interface FindingsData {
   tests: FindingsTestGroup[];
   loadedAt: string;
   live: boolean;
+  provenance?: FindingsProvenance;
 }
 
 interface RawCoefficientRow {
@@ -279,15 +287,7 @@ function normalizeSqlPath(filePath: string): string {
   return filePath.replace(/\\/g, '/').replace(/'/g, "''");
 }
 
-function openDuckDBDatabase(duckdb: any, useDbFile: boolean): any {
-  if (useDbFile) {
-    try {
-      return new duckdb.Database(PHASE2_DB_PATH, { access_mode: 'READ_ONLY' });
-    } catch {
-      // Fall through to in-memory/open default modes.
-    }
-  }
-
+function openDuckDBDatabase(duckdb: any, _useDbFile: boolean): any {
   try {
     return new duckdb.Database();
   } catch {
@@ -715,26 +715,24 @@ function buildSupportInterpretation(
   return `β_std = ${formatNumber(coefficientStd)} is ${coefficientStatus} and ${rankText}; ${metricDisplay} shows the support model strengthens the focal signal story.`;
 }
 
-async function loadArtifactsViaDuckDB(): Promise<FindingsArtifacts> {
+async function loadArtifactsViaDuckDB(run: ActivePhase2Run): Promise<FindingsArtifacts> {
   const duckdb = tryRequireDuckDB();
   if (!duckdb) {
     throw new Error('duckdb-unavailable');
   }
 
-  const useDbFile = await fileExists(PHASE2_DB_PATH);
-  const db = openDuckDBDatabase(duckdb, useDbFile);
+  // Always use in-memory DuckDB against the active run's CSVs (never legacy phase2.duckdb views)
+  const db = openDuckDBDatabase(duckdb, false);
   const conn = db.connect();
 
   try {
-    // Resolve each artifact source SEQUENTIALLY — not with Promise.all — to prevent
-    // concurrent callback interleaving on the shared conn. Each call uses the main conn
-    // only for the safe information_schema.tables check; the stale-view probe runs on
-    // a disposable probeConn inside resolveRelation, keeping conn state clean.
-    const focalRelation = await resolveRelation(conn, db, 'p2_focal_inference', FOCAL_INFERENCE_CSV);
-    const rawRelation = await resolveRelation(conn, db, 'p2_coefficients_raw', RAW_COEFFICIENTS_CSV);
-    const standardizedRelation = await resolveRelation(conn, db, 'p2_coefficients_std', STANDARDIZED_COEFFICIENTS_CSV);
-    const performanceRelation = await resolveRelation(conn, db, 'p2_performance', PERFORMANCE_CSV);
-    console.log('[phase2-findings] Resolved sources:', { focalRelation: focalRelation.slice(0, 60), rawRelation: rawRelation.slice(0, 60), standardizedRelation: standardizedRelation.slice(0, 60), performanceRelation: performanceRelation.slice(0, 60) });
+    const focalRelation = await resolveRelation(conn, db, 'p2_focal_inference', run.files.focalInferenceCsv);
+    const rawRelation = await resolveRelation(conn, db, 'p2_coefficients_raw', run.files.coefficientsRawCsv);
+    const standardizedRelation = await resolveRelation(conn, db, 'p2_coefficients_std', run.files.coefficientsStdCsv);
+    const performanceRelation = await resolveRelation(conn, db, 'p2_performance', run.files.performanceCsv);
+    if (process.env.NODE_ENV === 'development' && process.env.LOG_LEVEL === 'debug') {
+      console.log('[phase2-findings] Resolved sources:', { focalRelation: focalRelation.slice(0, 60), rawRelation: rawRelation.slice(0, 60), standardizedRelation: standardizedRelation.slice(0, 60), performanceRelation: performanceRelation.slice(0, 60) });
+    }
 
     const focalInferenceRows = (await allRows(
       conn,
@@ -823,17 +821,18 @@ async function loadArtifactsViaDuckDB(): Promise<FindingsArtifacts> {
   }
 }
 
-async function loadFindingsArtifacts(): Promise<{ artifacts: FindingsArtifacts; live: boolean }> {
+async function loadFindingsArtifacts(run: ActivePhase2Run): Promise<{ artifacts: FindingsArtifacts; live: boolean }> {
   try {
-    const artifacts = await loadArtifactsViaDuckDB();
-    // Verification: log exact sources and row counts
-    console.log('[phase2-sources] Findings artifacts loaded (live=true):');
-    console.log(`  focal_inference rows:        ${artifacts.focalInferenceRows.length} (source: phase2_focal_inference.csv)`);
-    console.log(`  raw_coefficient rows:        ${artifacts.rawCoefficientRows.length} (source: phase2_coefficients_raw.csv)`);
-    console.log(`  standardized_coef rows:      ${artifacts.standardizedCoefficientRows.length} (source: phase2_coefficients_standardized.csv)`);
-    console.log(`  performance rows:            ${artifacts.performanceRows.length} (source: phase2_performance.csv)`);
-    if (artifacts.rawCoefficientRows.length > 0) {
-      console.log(`  raw_coef columns: ${Object.keys(artifacts.rawCoefficientRows[0]).join(', ')}`);
+    const artifacts = await loadArtifactsViaDuckDB(run);
+    if (process.env.NODE_ENV === 'development' && process.env.LOG_LEVEL === 'debug') {
+      console.log('[phase2-sources] Findings artifacts loaded (live=true):');
+      console.log(`  focal_inference rows:        ${artifacts.focalInferenceRows.length} (source: phase2_focal_inference.csv)`);
+      console.log(`  raw_coefficient rows:        ${artifacts.rawCoefficientRows.length} (source: phase2_coefficients_raw.csv)`);
+      console.log(`  standardized_coef rows:      ${artifacts.standardizedCoefficientRows.length} (source: phase2_coefficients_standardized.csv)`);
+      console.log(`  performance rows:            ${artifacts.performanceRows.length} (source: phase2_performance.csv)`);
+      if (artifacts.rawCoefficientRows.length > 0) {
+        console.log(`  raw_coef columns: ${Object.keys(artifacts.rawCoefficientRows[0]).join(', ')}`);
+      }
     }
     return { artifacts, live: true };
   } catch (err) {
@@ -974,21 +973,25 @@ function buildFindingsTestGroup(config: TestConfig, artifacts: FindingsArtifacts
 }
 
 export async function getFindingsData(): Promise<FindingsData> {
-  const { artifacts, live } = await loadFindingsArtifacts();
+  const run = resolveActivePhase2Run();
+  const { artifacts, live } = await loadFindingsArtifacts(run);
 
   return {
     tests: TEST_CONFIGS.map((config) => buildFindingsTestGroup(config, artifacts)),
     loadedAt: new Date().toISOString(),
     live,
+    provenance: {
+      phase2RunId: run.phase2RunId,
+      phase1RunId: run.phase1RunId,
+      taxonomyTrack: run.taxonomyTrack,
+      methodologyLabel: run.methodologyLabel,
+      inSampleSurvivalAucRoc: run.inSampleSurvivalAucRoc,
+      anchorFailures: run.anchorFailures,
+    },
   };
 }
 
 // ── Supporting Insights ────────────────────────────────────────────────────────
-
-const PHASE2_COEFFICIENTS_CSV = path.join(PHASE2_DIR, 'phase2_coefficients.csv');
-const PHASE2_ANCHOR_RESULTS_CSV = path.join(PHASE2_DIR, 'phase2_anchor_results.csv');
-const PHASE2_ANCHOR_INFERENCE_CSV = path.join(PHASE2_DIR, 'phase2_anchor_inference.csv');
-const PHASE2_SIGNAL_SUMMARY_CSV = path.join(PHASE2_DIR, 'phase2_signal_summary.csv');
 
 export interface SupportingCoefficient {
   feature: string;
@@ -1053,28 +1056,31 @@ export interface SupportingInsightsData {
 }
 
 export async function getSupportingInsightsData(): Promise<SupportingInsightsData> {
+  const run = resolveActivePhase2Run();
   const [coefRows, anchorRows, inferenceRows, signalRows] = await Promise.all([
-    readCsvRows(PHASE2_COEFFICIENTS_CSV).catch((): Record<string, string>[] => []),
-    readCsvRows(PHASE2_ANCHOR_RESULTS_CSV).catch((): Record<string, string>[] => []),
-    readCsvRows(PHASE2_ANCHOR_INFERENCE_CSV).catch((err): Record<string, string>[] => {
+    readCsvRows(run.files.coefficientsCsv).catch((): Record<string, string>[] => []),
+    readCsvRows(run.files.anchorResultsCsv).catch((): Record<string, string>[] => []),
+    readCsvRows(run.files.anchorInferenceCsv).catch((err): Record<string, string>[] => {
       console.error('[anchor-stability] Failed to load phase2_anchor_inference.csv:', err);
       return [];
     }),
-    readCsvRows(PHASE2_SIGNAL_SUMMARY_CSV).catch((): Record<string, string>[] => []),
+    readCsvRows(run.files.signalSummaryCsv).catch((): Record<string, string>[] => []),
   ]);
 
-  // Verification: log file sources and row counts
-  console.log('[phase2-sources] Supporting insights data sources:');
-  console.log(`  coefficients (${PHASE2_COEFFICIENTS_CSV.replace(/.*phase2[/\\]/, '')}): ${coefRows.length} rows, cols: ${coefRows[0] ? Object.keys(coefRows[0]).join(', ') : 'n/a'}`);
-  console.log(`  anchor_results (${PHASE2_ANCHOR_RESULTS_CSV.replace(/.*phase2[/\\]/, '')}): ${anchorRows.length} rows, cols: ${anchorRows[0] ? Object.keys(anchorRows[0]).join(', ') : 'n/a'}`);
-  console.log(`  anchor_inference (${PHASE2_ANCHOR_INFERENCE_CSV.replace(/.*phase2[/\\]/, '')}): ${inferenceRows.length} rows`);
-  console.log(`  signal_summary (${PHASE2_SIGNAL_SUMMARY_CSV.replace(/.*phase2[/\\]/, '')}): ${signalRows.length} rows`);
+  if (process.env.NODE_ENV === 'development' && process.env.LOG_LEVEL === 'debug') {
+    console.log('[phase2-sources] Supporting insights data sources:', {
+      phase2RunId: run.phase2RunId,
+      coefficients: coefRows.length,
+      anchorResults: anchorRows.length,
+      anchorInference: inferenceRows.length,
+      signalSummary: signalRows.length,
+    });
+  }
 
   // Detect anchor_results format: wide (survival_coef/impact_coef/quality_coef) vs long (target/coefficient/sign/rank)
   const isWideAnchorFormat = anchorRows.length > 0 && (
     'survival_coef' in anchorRows[0] || 'impact_coef' in anchorRows[0]
   );
-  console.log(`[phase2-sources] anchor_results format detected: ${isWideAnchorFormat ? 'WIDE (survival_coef/impact_coef/quality_coef)' : 'LONG (target/coefficient/sign/rank)'}`);
 
   // 1. Standardised coefficient matrix (phase2_coefficients.csv)
   const coefficients: SupportingCoefficient[] = coefRows
@@ -1298,7 +1304,8 @@ export async function getFindingsArtifacts(): Promise<{
   loadedAt: string;
   live: boolean;
 }> {
-  const { artifacts, live } = await loadFindingsArtifacts();
+  const run = resolveActivePhase2Run();
+  const { artifacts, live } = await loadFindingsArtifacts(run);
 
   return {
     focalInferenceRows: artifacts.focalInferenceRows,
@@ -1331,7 +1338,9 @@ export async function getCoefficientsDebug(model: 'H1' | 'H2' | 'H3'): Promise<{
 
   const features = TEST_CONFIGS.map((config) => config.focalSignal);
 
-  if (!(await fileExists(STANDARDIZED_COEFFICIENTS_CSV))) {
+  const run = resolveActivePhase2Run();
+  const stdCsvPath = run.files.coefficientsStdCsv;
+  if (!(await fileExists(stdCsvPath))) {
     return {
       tableName: null,
       sourceFile: null,
@@ -1346,7 +1355,7 @@ export async function getCoefficientsDebug(model: 'H1' | 'H2' | 'H3'): Promise<{
   }
 
   if (!duckdb) {
-    const rows = await readCsvRows(STANDARDIZED_COEFFICIENTS_CSV);
+    const rows = await readCsvRows(stdCsvPath);
     const schema = Object.keys(rows[0] ?? {});
     const orderedQueryRows = features.map(
       (feature) => rows.find((row) => row.Feature === feature) ?? { Feature: feature },
@@ -1354,7 +1363,7 @@ export async function getCoefficientsDebug(model: 'H1' | 'H2' | 'H3'): Promise<{
 
     return {
       tableName: 'read_csv_auto(phase2_coefficients_standardized.csv)',
-      sourceFile: STANDARDIZED_COEFFICIENTS_CSV,
+      sourceFile: stdCsvPath,
       schema,
       firstRows: rows.slice(0, 5),
       selectedModel: model,
@@ -1368,12 +1377,11 @@ export async function getCoefficientsDebug(model: 'H1' | 'H2' | 'H3'): Promise<{
     };
   }
 
-  const useDbFile = await fileExists(PHASE2_DB_PATH);
-  const db = openDuckDBDatabase(duckdb, useDbFile);
+  const db = openDuckDBDatabase(duckdb, false);
   const conn = db.connect();
 
   try {
-    const relation = await resolveRelation(conn, db, 'p2_coefficients_std', STANDARDIZED_COEFFICIENTS_CSV);
+    const relation = await resolveRelation(conn, db, 'p2_coefficients_std', stdCsvPath);
     const firstRows = await allRows(conn, `SELECT * FROM ${relation} LIMIT 5`);
     const schema = Object.keys(firstRows[0] ?? {});
 
@@ -1391,7 +1399,7 @@ export async function getCoefficientsDebug(model: 'H1' | 'H2' | 'H3'): Promise<{
 
     return {
       tableName: relation.startsWith('read_csv_auto') ? 'read_csv_auto(phase2_coefficients_standardized.csv)' : relation,
-      sourceFile: STANDARDIZED_COEFFICIENTS_CSV,
+      sourceFile: stdCsvPath,
       schema,
       firstRows,
       selectedModel: model,
@@ -1405,7 +1413,7 @@ export async function getCoefficientsDebug(model: 'H1' | 'H2' | 'H3'): Promise<{
   } catch (error) {
     return {
       tableName: 'p2_coefficients_std',
-      sourceFile: STANDARDIZED_COEFFICIENTS_CSV,
+      sourceFile: stdCsvPath,
       schema: [],
       firstRows: [],
       selectedModel: model,

@@ -21,6 +21,8 @@
 import React from 'react';
 import Link from 'next/link';
 
+export const dynamic = 'force-dynamic';
+
 import { getPhase1Summary } from '@/lib/phase1-service';
 import { getPhase2Summary } from '@/lib/phase2-service';
 import { getPhase3Summary } from '@/lib/phase3-service';

@@ -388,9 +388,16 @@ function YAxisTickWrap(props: {
 interface Props {
   clusters: ClusterInput[];
   showLegend?: boolean;
+  taxonomyTrack?: string;
+  analyticalRunId?: string;
 }
 
-export default function Phase1AnalysisPage({ clusters, showLegend = true }: Props) {
+export default function Phase1AnalysisPage({
+  clusters,
+  showLegend = true,
+  taxonomyTrack,
+  analyticalRunId,
+}: Props) {
   // ── Stable per-cluster series maps (year → count) ─────────────────────────
   const clusterSeriesMaps = useMemo(() => {
     const maps = new Map<number, Map<number, number>>();
@@ -433,6 +440,7 @@ export default function Phase1AnalysisPage({ clusters, showLegend = true }: Prop
   const [yearTotals, setYearTotals] = useState<Record<number, number>>({});
   const [drilldown, setDrilldown] = useState<RangeDrilldownData | null>(null);
   const [drilldownLoading, setDrilldownLoading] = useState(false);
+  const [taxonomyMismatch, setTaxonomyMismatch] = useState<string | null>(null);
   // Fallback sample when primary range returns no patents
   const [fallbackPatents, setFallbackPatents] = useState<DrilldownPatent[]>([]);
   const [isFallbackSample, setIsFallbackSample] = useState(false);
@@ -444,7 +452,6 @@ export default function Phase1AnalysisPage({ clusters, showLegend = true }: Prop
   const [modalLoading, setModalLoading] = useState(false);
   const [modalPage, setModalPage] = useState(1);
   const SAMPLES_PER_PAGE = 10;
-  const MAX_POOL = 100;
   useEffect(() => {
     if (!showSamplesModal) return undefined;
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setShowSamplesModal(false); };
@@ -459,56 +466,45 @@ export default function Phase1AnalysisPage({ clusters, showLegend = true }: Prop
   // (defined after defaultRange below to avoid TDZ)
 
   
-  // Load sample pool (up to MAX_POOL) using existing range-drilldown endpoint.
-  // If yearFilter provided (number), use startYear=endYear=year. If yearFilter is '', sample across range randomly.
   async function loadSamplePool(yearFilter: number | '') {
-    if (effectiveClusterId === null) return;
+    if (effectiveClusterId === null || taxonomyMismatch) return;
     setModalLoading(true);
     setSamplesPool([]);
-    const poolMap = new Map<string, DrilldownPatent>();
-    const maxAttempts = 10; // at most 10 calls (10 * 10 = 100)
-    let attempts = 0;
     const range = selectedRange ?? defaultRange;
     const start = range?.startYear ?? undefined;
     const end = range?.endYear ?? undefined;
+    const selectedCluster = clusters.find((c) => c.clusterId === effectiveClusterId);
 
     try {
-      while (poolMap.size < MAX_POOL && attempts < maxAttempts) {
-        attempts += 1;
-        const params = new URLSearchParams();
-        if (yearFilter !== '') {
-          params.set('startYear', String(yearFilter));
-          params.set('endYear', String(yearFilter));
-        } else {
-          if (typeof start === 'number') params.set('startYear', String(start));
-          if (typeof end === 'number') params.set('endYear', String(end));
-        }
-        const url = `/api/phase1/cluster/${effectiveClusterId}/range-drilldown?${params.toString()}`;
-        // Use fetch; the endpoint returns up to 10 random sample rows per call
-        // Merge unique patents by patent_id until we have up to MAX_POOL
-        // eslint-disable-next-line no-await-in-loop
-        const res = await fetch(url);
-        // Defensive: break if non-OK
-        if (!res.ok) break;
-        // eslint-disable-next-line no-await-in-loop
-        const json = await res.json();
-        if (!json?.success) break;
-        const items: DrilldownPatent[] = json.data?.samplePatents ?? [];
-        for (const it of items) {
-          const id = String(it.patent_id ?? '');
-          if (!poolMap.has(id)) poolMap.set(id, it as DrilldownPatent);
-          if (poolMap.size >= MAX_POOL) break;
-        }
-        // If yearFilter is set (specific year), one fetch is enough — break to avoid repeated identical calls
-        if (yearFilter !== '') break;
-        // Safety: if this attempt returned zero items, break to avoid infinite loop
-        if (items.length === 0) break;
+      const params = new URLSearchParams();
+      if (yearFilter !== '') {
+        params.set('startYear', String(yearFilter));
+        params.set('endYear', String(yearFilter));
+      } else {
+        if (typeof start === 'number') params.set('startYear', String(start));
+        if (typeof end === 'number') params.set('endYear', String(end));
       }
-    } catch (e) {
-      // non-fatal — fall through with whatever collected
+      params.set('expectedTrack', taxonomyTrack ?? 'unknown');
+      if (analyticalRunId) params.set('expectedRunId', analyticalRunId);
+      if (selectedCluster?.clusterName) {
+        params.set('expectedName', selectedCluster.clusterName);
+      }
+      const url = `/api/phase1/cluster/${effectiveClusterId}/range-drilldown?${params.toString()}`;
+      const res = await fetch(url);
+      const json = await res.json();
+      if (!res.ok || !json?.success) {
+        if (json?.error?.code === 'TAXONOMY_MISMATCH') {
+          setTaxonomyMismatch(json.error.message);
+        }
+        setSamplesPool([]);
+        return;
+      }
+      const items: DrilldownPatent[] = json.data?.samplePatents ?? [];
+      setSamplesPool(items);
+    } catch {
+      // non-fatal
     } finally {
       setModalLoading(false);
-      setSamplesPool(Array.from(poolMap.values()));
     }
   }
   // Right panel toggle: Labels (cluster ranking) vs CPC (subclass distribution)
@@ -517,23 +513,32 @@ export default function Phase1AnalysisPage({ clusters, showLegend = true }: Prop
   // ── Range-dependent memos (require committed selectedRange + topN state) ───
   // Note: clusterRangeTotals removed — ranking is presented using all-time totals and clarified in the UI.
 
-  // Ranking list: use all-time totals (descending) — this determines membership for Top N.
-  const rankingList = useMemo(() => {
-    return [...clusters].sort((a, b) => (b.totalPatents ?? 0) - (a.totalPatents ?? 0));
-  }, [clusters]);
+  // ── Compute default range (last DEFAULT_RANGE_YEARS years) ────────────────
+  const defaultRange = useMemo((): SelectedRange | null => {
+    if (allYears.length === 0) return null;
+    const endY = allYears[allYears.length - 1];
+    const startY = allYears.length >= DEFAULT_RANGE_YEARS
+      ? allYears[allYears.length - DEFAULT_RANGE_YEARS]
+      : allYears[0];
+    return { startYear: startY, endYear: endY };
+  }, [allYears]);
 
-  // fixedTopN: membership is locked to ALL-TIME top N (1976–2025). Do NOT change membership when the window changes.
-  const fixedTopN = useMemo(() => rankingList.slice(0, topN), [rankingList, topN]);
+  const defaultBrushIndices = useMemo(() => {
+    if (!defaultRange || allYears.length === 0) return null;
+    const si = allYears.indexOf(defaultRange.startYear);
+    const ei = allYears.indexOf(defaultRange.endYear);
+    return { startIndex: si >= 0 ? si : 0, endIndex: ei >= 0 ? ei : allYears.length - 1 };
+  }, [defaultRange, allYears]);
 
-  // sortedTopN: within the fixedTopN, sort by the current selected window totals (descending).
-  // Tie-breaker: fall back to all-time total (descending).
+  // activeTopN: true Top N for the active rankingBasis ('range' computes true Top N within
+  // the selected window across all 200 clusters; 'alltime' uses all-time Top N).
+  // Used consistently for growth lines, legend pills, and the ranking bar chart (DEF-O04B-03/04).
   const sortedTopN = useMemo(() => {
-    // Determine window start/end (if selectedRange is null, treat as full coverage -> use all-time totals)
-    const start = selectedRange?.startYear ?? allYears[0];
-    const end = selectedRange?.endYear ?? allYears[allYears.length - 1];
+    const activeRange = pendingRange ?? selectedRange ?? defaultRange;
+    const start = activeRange?.startYear ?? allYears[0];
+    const end = activeRange?.endYear ?? allYears[allYears.length - 1];
 
-    // Map to window totals
-    const mapped = fixedTopN.map((c) => {
+    const mapped = clusters.map((c) => {
       let windowTotal = 0;
       if (c.growthSeries && c.growthSeries.length && start !== undefined && end !== undefined) {
         const series = clusterSeriesMaps.get(c.clusterId);
@@ -543,8 +548,7 @@ export default function Phase1AnalysisPage({ clusters, showLegend = true }: Prop
           }
         }
       }
-      // If selectedRange is null and we couldn't compute windowTotal from series, fall back to all-time
-      if ((selectedRange == null) && (windowTotal === 0)) windowTotal = c.totalPatents ?? 0;
+      if (activeRange == null && windowTotal === 0) windowTotal = c.totalPatents ?? 0;
       return {
         ...c,
         windowTotal,
@@ -552,26 +556,27 @@ export default function Phase1AnalysisPage({ clusters, showLegend = true }: Prop
       };
     });
 
-    // Sort by windowTotal desc, then by allTimeTotal desc
-    return mapped.sort((a, b) => (b.windowTotal - a.windowTotal) || (b.allTimeTotal - a.allTimeTotal));
-  }, [fixedTopN, selectedRange, allYears, clusterSeriesMaps]);
+    if (rankingBasis === 'alltime') {
+      mapped.sort((a, b) => (b.allTimeTotal - a.allTimeTotal) || (b.clusterId - a.clusterId));
+    } else {
+      mapped.sort(
+        (a, b) =>
+          (b.windowTotal - a.windowTotal) ||
+          (b.allTimeTotal - a.allTimeTotal) ||
+          (b.clusterId - a.clusterId)
+      );
+    }
+    return mapped.slice(0, topN);
+  }, [clusters, topN, rankingBasis, pendingRange, selectedRange, defaultRange, allYears, clusterSeriesMaps]);
+
+  const fixedTopN = sortedTopN;
   // ── Default selected cluster (computed early so helpers can reference it)
-  const defaultClusterId = fixedTopN[0]?.clusterId ?? null;
+  const defaultClusterId = sortedTopN[0]?.clusterId ?? null;
 
   const effectiveClusterId = selectedClusterId ?? defaultClusterId;
-  // Auto-load random samples when modal opens (default behavior)
+  // Auto-load random samples when modal opens or selection/range changes while open
   useEffect(() => {
     if (!showSamplesModal) return;
-    // reset year filter to '' (random across range) and fetch
-    setModalYearFilter('');
-    setModalPage(1);
-    void loadSamplePool('');
-  }, [showSamplesModal, selectedClusterId, defaultClusterId]);
-
-  // If selection (cluster or range) changes while modal is open, reset year filter and reload samples
-  useEffect(() => {
-    if (!showSamplesModal) return;
-    // reset to random within current range
     setModalYearFilter('');
     setModalPage(1);
     void loadSamplePool('');
@@ -580,10 +585,11 @@ export default function Phase1AnalysisPage({ clusters, showLegend = true }: Prop
   // Use this everywhere instead of calling setSelectedClusterId directly so we can trace resets.
   const setSelectedCluster = useCallback((reason: string, clusterId: number | null) => {
     const prev = selectedClusterId;
-    console.log(`[setSelectedCluster] ${reason} -> ${String(clusterId)} (prev: ${String(prev)})`);
-    // When we observe a reset back to the default cluster, emit a stack trace to help debugging
-    if (clusterId !== null && clusterId === defaultClusterId && prev !== clusterId) {
-      console.trace('selected reset to defaultClusterId');
+    if (typeof window !== 'undefined' && process.env.NODE_ENV === 'development' && window.location.search.includes('debug_nav=1')) {
+      console.log(`[setSelectedCluster] ${reason} -> ${String(clusterId)} (prev: ${String(prev)})`);
+      if (clusterId !== null && clusterId === defaultClusterId && prev !== clusterId) {
+        console.trace('selected reset to defaultClusterId');
+      }
     }
     if (prev === clusterId) return;
     setSelectedClusterId(clusterId);
@@ -613,22 +619,6 @@ export default function Phase1AnalysisPage({ clusters, showLegend = true }: Prop
       return row;
     });
   }, [allYears, sortedTopN, clusterSeriesMaps]);
-  // ── Compute default range (last DEFAULT_RANGE_YEARS years) ────────────────
-  const defaultRange = useMemo((): SelectedRange | null => {
-    if (allYears.length === 0) return null;
-    const endY = allYears[allYears.length - 1];
-    const startY = allYears.length >= DEFAULT_RANGE_YEARS
-      ? allYears[allYears.length - DEFAULT_RANGE_YEARS]
-      : allYears[0];
-    return { startYear: startY, endYear: endY };
-  }, [allYears]);
-
-  const defaultBrushIndices = useMemo(() => {
-    if (!defaultRange || allYears.length === 0) return null;
-    const si = allYears.indexOf(defaultRange.startYear);
-    const ei = allYears.indexOf(defaultRange.endYear);
-    return { startIndex: si >= 0 ? si : 0, endIndex: ei >= 0 ? ei : allYears.length - 1 };
-  }, [defaultRange, allYears]);
 
   // Helper: build year options for current selectedRange / coverage
   const modalYearOptions = useMemo(() => {
@@ -679,6 +669,9 @@ export default function Phase1AnalysisPage({ clusters, showLegend = true }: Prop
     const controller = new AbortController();
     abortRef.current = controller;
 
+    setDrilldown(null);
+    setSamplesPool([]);
+    setTaxonomyMismatch(null);
     setDrilldownLoading(true);
     // Reset fallback whenever a fresh primary fetch starts
     setFallbackPatents([]);
@@ -690,38 +683,70 @@ export default function Phase1AnalysisPage({ clusters, showLegend = true }: Prop
       params.set('startYear', String(range.startYear));
       params.set('endYear', String(range.endYear));
     }
+    params.set('expectedTrack', taxonomyTrack ?? 'unknown');
+    if (analyticalRunId) params.set('expectedRunId', analyticalRunId);
+    const selectedCluster = clusters.find((c) => c.clusterId === effectiveClusterId);
+    if (selectedCluster?.clusterName) {
+      params.set('expectedName', selectedCluster.clusterName);
+    }
     const url = `/api/phase1/cluster/${effectiveClusterId}/range-drilldown?${params.toString()}`;
 
     fetch(url, { signal: controller.signal })
       .then((r) => r.json())
       .then((json) => {
-        if (json?.success && json.data) setDrilldown(json.data as RangeDrilldownData);
+        if (controller.signal.aborted) return;
+        if (!json?.success) {
+          setDrilldown(null);
+          if (json?.error?.code === 'TAXONOMY_MISMATCH' || json?.error?.code === 'PROVENANCE_UNAVAILABLE') {
+            setTaxonomyMismatch(json.error.message);
+          }
+          return;
+        }
+        if (json.data) {
+          setTaxonomyMismatch(null);
+          setDrilldown(json.data as RangeDrilldownData);
+        }
       })
       .catch((e) => { if (e.name !== 'AbortError') { /* leave previous */ } })
-      .finally(() => setDrilldownLoading(false));
+      .finally(() => {
+        if (!controller.signal.aborted) setDrilldownLoading(false);
+      });
 
     return () => controller.abort();
-  }, [effectiveClusterId, selectedRange]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [effectiveClusterId, selectedRange, taxonomyTrack, analyticalRunId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Fallback patent fetch (when primary range returns no samples) ──────────
   useEffect(() => {
-    if (drilldownLoading || effectiveClusterId === null) return;
+    if (drilldownLoading || effectiveClusterId === null || taxonomyMismatch) return;
     if ((drilldown?.samplePatents?.length ?? 0) > 0) {
       setFallbackPatents([]);
       setIsFallbackSample(false);
       return;
     }
-    // Primary returned 0 — fetch without range filter for an all-time sample
-    fetch(`/api/phase1/cluster/${effectiveClusterId}/range-drilldown`)
+    // Primary returned 0 — fetch without range filter, propagating full taxonomy context
+    const params = new URLSearchParams();
+    params.set('expectedTrack', taxonomyTrack ?? 'unknown');
+    if (analyticalRunId) params.set('expectedRunId', analyticalRunId);
+    const selectedCluster = clusters.find((c) => c.clusterId === effectiveClusterId);
+    if (selectedCluster?.clusterName) {
+      params.set('expectedName', selectedCluster.clusterName);
+    }
+    fetch(`/api/phase1/cluster/${effectiveClusterId}/range-drilldown?${params.toString()}`)
       .then((r) => r.json())
       .then((json) => {
-        if (json?.success && json.data?.samplePatents?.length) {
+        if (!json?.success) {
+          if (json?.error?.code === 'TAXONOMY_MISMATCH') {
+            setTaxonomyMismatch(json.error.message);
+          }
+          return;
+        }
+        if (json.data?.samplePatents?.length) {
           setFallbackPatents(json.data.samplePatents as DrilldownPatent[]);
           setIsFallbackSample(true);
         }
       })
       .catch(() => {/* non-critical */});
-  }, [drilldown, drilldownLoading, effectiveClusterId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [drilldown, drilldownLoading, effectiveClusterId, taxonomyMismatch, taxonomyTrack, analyticalRunId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Brush interaction: allow sliding the fixed-width window but prevent resizing
 
@@ -755,7 +780,7 @@ export default function Phase1AnalysisPage({ clusters, showLegend = true }: Prop
     [allYears, fixedWindowSize, brushIndices]
   );
 
-  // Fired on mouse-up over the chart container — commits the pending range
+  // Fired on mouse-up / touch-end (including outside chart) — commits pending range
   const handleBrushCommit = useCallback(() => {
     const pending = pendingBrushRef.current;
     if (!pending) return;
@@ -767,6 +792,31 @@ export default function Phase1AnalysisPage({ clusters, showLegend = true }: Prop
     setPendingRange(null);
     pendingBrushRef.current = null;
   }, [allYears]);
+
+  // Commit brush drag even if mouse/touch is released outside the chart container (DEF-O04B-01)
+  useEffect(() => {
+    if (!pendingRange) return undefined;
+    const onRelease = () => handleBrushCommit();
+    window.addEventListener('mouseup', onRelease);
+    window.addEventListener('touchend', onRelease);
+    return () => {
+      window.removeEventListener('mouseup', onRelease);
+      window.removeEventListener('touchend', onRelease);
+    };
+  }, [pendingRange, handleBrushCommit]);
+
+  const handleResetRange = useCallback(() => {
+    if (defaultRange) setSelectedRange(defaultRange);
+    if (defaultBrushIndices) setBrushIndices(defaultBrushIndices);
+    setPendingRange(null);
+    pendingBrushRef.current = null;
+  }, [defaultRange, defaultBrushIndices]);
+
+  const isCustomRange = Boolean(
+    defaultRange &&
+    selectedRange &&
+    (selectedRange.startYear !== defaultRange.startYear || selectedRange.endYear !== defaultRange.endYear)
+  );
 
   // ── Selected cluster display name ──────────────────────────────────────────
   const selectedCluster = (fixedTopN.find((c) => c.clusterId === effectiveClusterId) ??
@@ -797,18 +847,18 @@ export default function Phase1AnalysisPage({ clusters, showLegend = true }: Prop
       });
     });
 
-    // Debug validation: print each CPC subclass counts and warn if range > total
-    try {
-      for (const entry of mapped) {
-        const ok = entry.rangeCount <= entry.allTime;
-        // eslint-disable-next-line no-console
-        console.log(`${entry.name} | ${entry.rangeCount} | ${entry.allTime} | ${ok}`);
-        if (!ok) {
-          // eslint-disable-next-line no-console
-          console.warn(`Data inconsistency: range count exceeds total count for CPC subclass ${entry.name} (range=${entry.rangeCount} total=${entry.allTime})`);
+    // Debug validation (gated behind ?debug_cpc=1 in development)
+    if (process.env.NODE_ENV === 'development' && typeof window !== 'undefined' && window.location.search.includes('debug_cpc=1')) {
+      try {
+        for (const entry of mapped) {
+          const ok = entry.rangeCount <= entry.allTime;
+          console.log(`${entry.name} | ${entry.rangeCount} | ${entry.allTime} | ${ok}`);
+          if (!ok) {
+            console.warn(`Data inconsistency: range count exceeds total count for CPC subclass ${entry.name} (range=${entry.rangeCount} total=${entry.allTime})`);
+          }
         }
-      }
-    } catch (e) { /* ignore */ }
+      } catch { /* ignore */ }
+    }
 
     // Sort according to rankingBasis: range -> sort by rangeCount, alltime -> sort by allTime
     const sorted = mapped.sort((a, b) => {
@@ -819,27 +869,11 @@ export default function Phase1AnalysisPage({ clusters, showLegend = true }: Prop
     return sorted;
   }, [drilldown, rankingBasis, selectedRange]);
 
-  // ── Ranked bar chart data (top clusters by all-time totals) ─────────────
-  // Membership is fixed to ALL-TIME top N (fixedTopN). Display ordering depends on rankingBasis:
-  // - 'range': sort fixedTopN by selected window total DESC (tie-breaker all-time DESC)
-  // - 'alltime': sort fixedTopN by all-time total DESC
-  // The resulting array is used as the single source of truth for bar values and category labels.
+  // ── Ranked bar chart data (matches sortedTopN / active rankingBasis) ──────
   const rankedBarData = useMemo(() => {
-    const rightTopN = topN;
-    // Use the live range: pendingRange (during drag) -> selectedRange -> defaultRange
-    const activeRange = pendingRange ?? selectedRange ?? defaultRange;
-    const startYear = activeRange?.startYear;
-    const endYear = activeRange?.endYear;
-
-    const mapped = fixedTopN.map((c) => {
-      let rangeCnt = 0;
-      if (typeof startYear === 'number' && typeof endYear === 'number') {
-        const series = clusterSeriesMaps.get(c.clusterId);
-        if (series) {
-          for (let y = startYear; y <= endYear; y += 1) rangeCnt += series.get(y) ?? 0;
-        }
-      }
-      const all = c.totalPatents ?? 0;
+    return sortedTopN.map((c) => {
+      const all = c.allTimeTotal ?? c.totalPatents ?? 0;
+      const rangeCnt = c.windowTotal ?? 0;
       return {
         clusterId: c.clusterId,
         fullName: c.clusterName,
@@ -849,29 +883,25 @@ export default function Phase1AnalysisPage({ clusters, showLegend = true }: Prop
         restCount: Math.max(0, all - rangeCnt),
       };
     });
+  }, [sortedTopN]);
 
-    // Sort according to rankingBasis. For RANGE mode, sort by rangeCount DESC then allTime DESC.
-    if (rankingBasis === 'range') {
-      // deterministic comparator: rangeCount DESC, allTime DESC, clusterId DESC
-      mapped.sort((a, b) => {
-        const dr = (b.rangeCount - a.rangeCount);
-        if (dr !== 0) return dr;
-        const da = (b.allTime - a.allTime);
-        if (da !== 0) return da;
-        return (b.clusterId - a.clusterId);
-      });
-    } else {
-      // all-time ordering: allTime DESC, clusterId DESC deterministic fallback
-      mapped.sort((a, b) => {
-        const da = (b.allTime - a.allTime);
-        if (da !== 0) return da;
-        return (b.clusterId - a.clusterId);
-      });
-    }
-
-    // Return Top N in the computed display order
-    return mapped.slice(0, rightTopN);
-  }, [fixedTopN, topN, pendingRange, selectedRange, defaultRange, rankingBasis, clusterSeriesMaps]);
+  // Deterministic, data-driven ranking summary (O05.4 — replaces orphaned Taxonomy A copy)
+  const rankingSummaryText = useMemo(() => {
+    if (!rankedBarData.length) return null;
+    const leader = rankedBarData[0];
+    const runnerUp = rankedBarData[1];
+    const activeRange = pendingRange ?? selectedRange ?? defaultRange;
+    const includes2025 = (activeRange?.endYear ?? 0) >= 2025 || rankingBasis === 'alltime';
+    const scopeLabel = rankingBasis === 'alltime' ? `across ${coverageLabel}` : `in ${rangeLabel}`;
+    const leaderCount = rankingBasis === 'alltime' ? leader.allTime : leader.rangeCount;
+    const baseText = runnerUp
+      ? `${leader.fullName} leads ${scopeLabel} with ${fmt(leaderCount)} patents, followed by ${runnerUp.fullName} (${fmt(rankingBasis === 'alltime' ? runnerUp.allTime : runnerUp.rangeCount)} patents).`
+      : `${leader.fullName} leads ${scopeLabel} with ${fmt(leaderCount)} patents.`;
+    const caveat = includes2025
+      ? ' Note: 2025 patent counts reflect a potentially incomplete corpus year.'
+      : '';
+    return `${baseText}${caveat}`;
+  }, [rankedBarData, pendingRange, selectedRange, defaultRange, rankingBasis, coverageLabel, rangeLabel]);
 
   // ── KPI row values ─────────────────────────────────────────────────────────
   const kpi = drilldown?.kpi ?? null;
@@ -966,8 +996,21 @@ export default function Phase1AnalysisPage({ clusters, showLegend = true }: Prop
                 {rangeLabel}
               </span>
               <button
-                onClick={() => setShowSamplesModal(true)}
-                style={{ marginLeft: 6, background: 'transparent', border: '1px solid #3a3a3c', color: '#a1a1a6', padding: '6px 10px', borderRadius: 8, cursor: 'pointer', fontSize: 12 }}
+                type="button"
+                disabled={Boolean(taxonomyMismatch)}
+                onClick={() => { if (!taxonomyMismatch) setShowSamplesModal(true); }}
+                title={taxonomyMismatch ? 'Disabled due to taxonomy mismatch' : 'View sample patents'}
+                style={{
+                  marginLeft: 6,
+                  background: 'transparent',
+                  border: '1px solid #3a3a3c',
+                  color: taxonomyMismatch ? '#636366' : '#a1a1a6',
+                  padding: '6px 10px',
+                  borderRadius: 8,
+                  cursor: taxonomyMismatch ? 'not-allowed' : 'pointer',
+                  fontSize: 12,
+                  opacity: taxonomyMismatch ? 0.5 : 1,
+                }}
               >
                 View Sample Patents
               </button>
@@ -1017,13 +1060,15 @@ export default function Phase1AnalysisPage({ clusters, showLegend = true }: Prop
         )}
       </div>
 
-      {/* ── INSIGHT BLOCK ── */}
-      <div style={{ padding: '4px 2px 0', maxWidth: 860 }}>
-        <span style={{ fontSize: 12, fontWeight: 600, color: '#e5e5e7', letterSpacing: '0.02em' }}>Ranking pattern</span>
-        <p style={{ margin: '4px 0 0', fontSize: 13, color: '#c7cfdb', lineHeight: 1.75 }}>
-          Broad Technological Applications remains the dominant cluster across the observed period, while Organic Composition Processing and Separation starts as a leading cluster but loses relative rank over time.
-        </p>
-      </div>
+      {/* ── INSIGHT BLOCK (O05.4 deterministic summary) ── */}
+      {rankingSummaryText && (
+        <div style={{ padding: '4px 2px 0', maxWidth: 860 }}>
+          <span style={{ fontSize: 12, fontWeight: 600, color: '#e5e5e7', letterSpacing: '0.02em' }}>Ranking pattern</span>
+          <p style={{ margin: '4px 0 0', fontSize: 13, color: '#c7cfdb', lineHeight: 1.75 }}>
+            {rankingSummaryText}
+          </p>
+        </div>
+      )}
 
       {/* ── SECTION 2: ANALYSIS — two-column row (left: growth chart, right: ranking/CPC) ───── */}
       <div style={{ display: 'grid', gridTemplateColumns: '1.98fr 1.32fr', gap: 16, marginTop: 0, flex: 1, gridTemplateRows: '1fr', minHeight: 0 }}>
@@ -1049,15 +1094,40 @@ export default function Phase1AnalysisPage({ clusters, showLegend = true }: Prop
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
               <div style={{ fontSize: 16, fontWeight: 600, color: '#f5f5f7', letterSpacing: '-0.01em' }}>
-                Top {topN} technology clusters by total patents
+                {rankingBasis === 'range'
+                  ? `Top ${topN} technology clusters (${rangeLabel})`
+                  : `Top ${topN} technology clusters by all-time patents (${coverageLabel})`}
               </div>
-              <div style={{ fontSize: 12, color: '#a1a1a6' }}>Displayed over selected window: <span style={{ color: '#2997ff' }}>{rangeLabel}</span></div>
+              <div style={{ fontSize: 12, color: '#a1a1a6' }}>
+                Displayed over selected window: <span style={{ color: '#2997ff' }}>{rangeLabel}</span>
+                {((pendingRange ?? selectedRange ?? defaultRange)?.endYear ?? 0) >= 2025 && (
+                  <span style={{ color: '#9aa0a6' }}> · 2025 partial year</span>
+                )}
+              </div>
             </div>
           </div>
 
           {/* Controls overlay */}
           <div style={{ position: 'absolute', top: 24, right: 20, zIndex: 20, pointerEvents: 'none' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, pointerEvents: 'auto' }}>
+              {isCustomRange && (
+                <button
+                  type="button"
+                  onClick={handleResetRange}
+                  style={{
+                    background: 'transparent',
+                    border: '1px solid #3a3a3c',
+                    borderRadius: 980,
+                    padding: '3px 10px',
+                    fontSize: 11,
+                    color: '#a1a1a6',
+                    cursor: 'pointer',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  Reset range
+                </button>
+              )}
               <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                 <span style={{ fontSize: 11, color: '#a1a1a6', whiteSpace: 'nowrap' }}>Top</span>
                 {([5, 10] as const).map((n) => (
@@ -1176,7 +1246,23 @@ export default function Phase1AnalysisPage({ clusters, showLegend = true }: Prop
         </div>
 
         {/* RIGHT: Unified Ranking / CPC panel aligned with growth chart */}
-        <div style={{ background: '#1d1d1f', border: '1px solid #3a3a3c', borderRadius: 16, padding: '18px 18px 12px', display: 'flex', flexDirection: 'column', gap: 8, minWidth: 352, minHeight: 0 }}>
+        <div style={{ background: '#1d1d1f', border: '1px solid #3a3a3c', borderRadius: 16, padding: '18px 18px 12px', display: 'flex', flexDirection: 'column', gap: 8, minWidth: 352, minHeight: 0, overflow: 'hidden' }}>
+          {taxonomyMismatch && (
+            <div
+              role="alert"
+              style={{
+                background: 'rgba(255, 159, 10, 0.12)',
+                border: '1px solid rgba(255, 159, 10, 0.45)',
+                borderRadius: 10,
+                padding: '8px 10px',
+                fontSize: 11,
+                color: '#ffd60a',
+                lineHeight: 1.4,
+              }}
+            >
+              <strong>Drilldown disabled (taxonomy mismatch):</strong> {taxonomyMismatch}
+            </div>
+          )}
           {/* Shared shell rows:
               1. Section label
               2. Main title
@@ -1194,12 +1280,24 @@ export default function Phase1AnalysisPage({ clusters, showLegend = true }: Prop
 
           {/* 2. Main title */}
           <div style={{ fontSize: 14, fontWeight: 600, color: '#f5f5f7' }}>
-            {rightPanelTab === 'labels' ? `Top ${topN} by total patents (${coverageLabel})` : `Top CPC subclasses · ${rangeLabel}`}
+            {rightPanelTab === 'labels'
+              ? (rankingBasis === 'range'
+                ? `Top ${topN} by range patents (${rangeLabel})`
+                : `Top ${topN} by all-time patents (${coverageLabel})`)
+              : (rankingBasis === 'range'
+                ? `Top CPC subclasses · ${rangeLabel}`
+                : `Top CPC subclasses · All-time (${coverageLabel})`)}
           </div>
 
           {/* 3. Subtitle/helper row — reserve same vertical space for both modes */}
           <div style={{ minHeight: 20, color: '#a1a1a6', fontSize: 11 }}>
-            {rightPanelTab === 'labels' ? `Ranked across full dataset coverage (${coverageLabel})` : `Displayed over selected window: ${rangeLabel}`}
+            {rightPanelTab === 'labels'
+              ? (rankingBasis === 'range'
+                ? `Ranked within selected window (${rangeLabel})`
+                : `Ranked across full dataset coverage (${coverageLabel})`)
+              : (rankingBasis === 'range'
+                ? `Displayed over selected window: ${rangeLabel}`
+                : `All-time totals vs ${rangeLabel} highlighted`)}
           </div>
 
           {/* Combined controls row: Labels/CPC (left) and Range/All-time (right) in a single compact row */}
@@ -1354,8 +1452,20 @@ export default function Phase1AnalysisPage({ clusters, showLegend = true }: Prop
                 </ResponsiveContainer>
               ) : (
                 <div style={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 8, padding: '16px', textAlign: 'center' }}>
-                  <span style={{ fontSize: 12, color: '#a1a1a6', lineHeight: 1.6 }}>CPC classification unavailable for current selection</span>
-                  <span style={{ display: 'inline-block', fontSize: 11, color: '#a1a1a6', background: '#1d1d1f', border: '1px solid #3a3a3c', borderRadius: 980, padding: '3px 10px' }}>Try widening the range</span>
+                  <span style={{ fontSize: 12, color: '#a1a1a6', lineHeight: 1.6 }}>
+                    {taxonomyMismatch
+                      ? 'CPC classification unavailable due to taxonomy mismatch.'
+                      : 'No CPC classifications found for the selected window.'}
+                  </span>
+                  {!taxonomyMismatch && isCustomRange && (
+                    <button
+                      type="button"
+                      onClick={handleResetRange}
+                      style={{ fontSize: 11, color: '#2997ff', background: '#1d1d1f', border: '1px solid #3a3a3c', borderRadius: 980, padding: '4px 12px', cursor: 'pointer' }}
+                    >
+                      Reset to default range
+                    </button>
+                  )}
                 </div>
               )
             )}

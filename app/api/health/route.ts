@@ -11,6 +11,10 @@
 
 import { NextResponse } from 'next/server';
 import { outputExists } from '@/lib/db';
+import { resolveActivePhase2Run } from '@/lib/phase2-run';
+import { resolveActivePhase3Run } from '@/lib/phase3-run';
+
+export const dynamic = 'force-dynamic';
 
 /**
  * GET /api/health
@@ -20,8 +24,20 @@ import { outputExists } from '@/lib/db';
  */
 export async function GET(): Promise<NextResponse> {
   const phase1Ready = outputExists('phase1/phase1_summary.json');
-  const phase2Ready = outputExists('phase2/phase2_summary.json');
-  const phase3Ready = outputExists('phase3/phase3_summary.json');
+  let phase2Ready = false;
+  try {
+    resolveActivePhase2Run();
+    phase2Ready = true;
+  } catch {
+    phase2Ready = false;
+  }
+  let phase3Ready = false;
+  try {
+    resolveActivePhase3Run();
+    phase3Ready = true;
+  } catch {
+    phase3Ready = false;
+  }
 
   const allReady = phase1Ready && phase2Ready && phase3Ready;
 

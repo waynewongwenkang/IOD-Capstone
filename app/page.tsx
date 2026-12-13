@@ -15,6 +15,8 @@ import Phase1Section from '@/app/components/pages/Phase1Section';
 import Phase2Section from '@/app/components/pages/Phase2Section';
 import Phase3Section from '@/app/components/pages/Phase3Section';
 
+export const dynamic = 'force-dynamic';
+
 export default function Home() {
   return (
     <>

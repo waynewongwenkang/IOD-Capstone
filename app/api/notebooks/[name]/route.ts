@@ -13,11 +13,19 @@ export async function GET(request: Request, { params }: { params: { name: string
   // Validate the id decodes to a sensible path before reading
   const relPath = notebookIdToPath(id);
   if (!relPath || !relPath.endsWith('.ipynb')) {
-    return NextResponse.json({ success: false, error: 'Invalid notebook id' }, { status: 400 });
+    return NextResponse.json(
+      { success: false, error: { code: 'INVALID_NOTEBOOK_ID', message: 'Invalid notebook id' } },
+      { status: 400 }
+    );
   }
 
   const raw = await readNotebook(id);
-  if (!raw) return NextResponse.json({ success: false, error: 'Not found or unreadable' }, { status: 404 });
+  if (!raw) {
+    return NextResponse.json(
+      { success: false, error: { code: 'NOT_FOUND', message: 'Notebook not found or unreadable' } },
+      { status: 404 }
+    );
+  }
 
   const url = new URL(request.url);
   if (url.searchParams.get('raw') === '1') {

@@ -95,7 +95,7 @@ export default function IntroSection() {
           {/* Decorative background video (stored in public/video/steve_jobs_video_1.mp4) */}
           <div style={{ width: '100%', height: '100%', maxWidth: 1200 }}>
             <video
-              poster="/images/hero-poster.jpg"
+              poster="/images/hero-steve-jobs.jpg"
               preload="metadata"
               autoPlay
               muted
@@ -218,7 +218,6 @@ export default function IntroSection() {
                 display: 'inline-block',
                 background: 'transparent',
                 color: '#2997ff',
-                border: '1px solid #2997ff',
                 borderRadius: '980px',
                 padding: '12px 28px',
                 fontSize: '15px',

@@ -1,0 +1,10 @@
+# Verified Python reconstruction environment (Python 3.13.5 on Windows 11)
+# Install with: pip install -r requirements.txt
+duckdb==1.4.4
+pandas==3.0.1
+numpy==2.3.5
+scipy==1.18.1
+scikit-learn==1.10.0
+statsmodels==0.15.0
+joblib==1.6.0
+pyarrow==23.0.1

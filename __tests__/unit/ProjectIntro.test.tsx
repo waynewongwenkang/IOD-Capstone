@@ -145,10 +145,10 @@ describe('ProjectIntro', () => {
     ).toBeInTheDocument();
   });
 
-  it('renders both hypothesis cards by title', () => {
-    // Titles updated as part of the editorial redesign
-    expect(screen.getByText('Technological Influence')).toBeInTheDocument();
-    expect(screen.getByText('Early Growth Signals')).toBeInTheDocument();
+  it('renders hypothesis cards by title', () => {
+    expect(screen.getByText('Momentum Hypothesis')).toBeInTheDocument();
+    expect(screen.getByText('Scale Hypothesis')).toBeInTheDocument();
+    expect(screen.getByText('Quality Trap')).toBeInTheDocument();
   });
 
   it('renders the objective statement', () => {

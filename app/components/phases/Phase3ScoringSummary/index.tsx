@@ -74,8 +74,33 @@ export default function Phase3ScoringSummary({ summary }: Phase3ScoringSummaryPr
           Relative Growth Likelihood
         </h3>
         <p style={{ fontSize: 14, color: TEXT_SECONDARY, lineHeight: 1.6 }}>
-          Candidates ranked by survival model probability — early-stage signals only.
-          Scores do not reflect outcomes; they reflect pattern alignment.
+          Candidates ranked by early-stage composite GPS — pattern alignment with historical
+          Phase 2 associations, not calibrated probabilities or validated commercial forecasts.
+        </p>
+      </div>
+
+      {/* ── Provenance & Path A limitations banner ────────────────────────── */}
+      <div
+        data-testid="phase3-dashboard-provenance-banner"
+        style={{
+          background: 'rgba(255, 214, 10, 0.08)',
+          border: '1px solid rgba(255, 214, 10, 0.32)',
+          borderRadius: 14,
+          padding: '14px 18px',
+        }}
+      >
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10, marginBottom: 6 }}>
+          <span style={{ fontSize: 11, fontWeight: 700, color: '#ffd60a', letterSpacing: '0.06em', textTransform: 'uppercase' }}>
+            {summary.provenance?.methodologyLabel ?? 'Historical Methodology Reproduction — Path A'}
+          </span>
+          {summary.provenance?.phase3RunId && (
+            <span style={{ fontSize: 11, color: TEXT_SECONDARY, fontFamily: '"SF Mono","JetBrains Mono",monospace' }}>
+              Run: {summary.provenance.phase3RunId} · Track: {summary.provenance.taxonomyTrack} · Phase 1: {summary.provenance.phase1RunId}
+            </span>
+          )}
+        </div>
+        <p style={{ margin: 0, fontSize: 12, color: '#d1d5db', lineHeight: 1.6 }}>
+          GPS rankings reproduce the historical Path A specification on canonical v2 TF-IDF clusters and are not validated forecasts of future commercial success; model survival outputs are not calibrated real-world probabilities. Known limitations: lifetime citation leakage, 2021–2023 citation censoring, covariate shift, retrospective subject taxonomy, non-temporal model validation, historical ddof=0 inference volatility vs ddof=1 training volatility, and equal 1/3 GPS weighting.
         </p>
       </div>
 

@@ -42,7 +42,7 @@ type Tier = 'universal' | 'conditional' | 'weak';
 function resolveTier(classification: string): Tier {
   const c = classification.toLowerCase();
   if (c.includes('universal')) return 'universal';
-  if (c.includes('conditional')) return 'conditional';
+  if (c.includes('conditional') || c.includes('moderate')) return 'conditional';
   return 'weak';
 }
 
@@ -54,13 +54,13 @@ const TIER_CONFIG: Record<Tier, { label: string; color: string; bg: string; bord
     border:'rgba(48,209,88,0.30)',
   },
   conditional: {
-    label: 'Conditional',
+    label: 'Moderate / Conditional',
     color: '#ffd60a',
     bg:    'rgba(255,214,10,0.12)',
     border:'rgba(255,214,10,0.30)',
   },
   weak: {
-    label: 'Weak / Noise',
+    label: 'Weak / Era-Dependent',
     color: '#a1a1a6',
     bg:    'rgba(110,110,115,0.10)',
     border:'rgba(110,110,115,0.25)',
@@ -220,6 +220,7 @@ export default function HypothesisSummaryPanel({ rows }: Props) {
               <th style={TH}>Hypothesis</th>
               <th style={TH}>Target</th>
               <th style={{ ...TH, textAlign: 'right' }}>Coefficient</th>
+              <th style={{ ...TH, textAlign: 'right' }}>SNR</th>
               <th style={{ ...TH, textAlign: 'center' }}>Stability</th>
             </tr>
           </thead>
@@ -251,6 +252,18 @@ export default function HypothesisSummaryPanel({ rows }: Props) {
                 <td style={{ ...TD, textAlign: 'right' }}>
                   <CoefficientCell value={row.coefficient} sign={row.sign} />
                 </td>
+                <td
+                  style={{
+                    ...TD,
+                    textAlign: 'right',
+                    fontFamily: '"SF Mono","JetBrains Mono",monospace',
+                    fontSize: 12,
+                    color: TEXT_SEC,
+                    fontVariantNumeric: 'tabular-nums',
+                  }}
+                >
+                  {typeof row.snr === 'number' ? row.snr.toFixed(4) : '—'}
+                </td>
                 <td style={{ ...TD, textAlign: 'center' }}>
                   <ClassificationPill classification={row.classification} />
                 </td>
@@ -268,7 +281,7 @@ export default function HypothesisSummaryPanel({ rows }: Props) {
             borderRadius: '0 0 12px 12px',
           }}
         >
-          Source: phase2_hypothesis_summary.csv · Stability tiers: Universal = consistent across anchor years; Conditional = context-dependent; Weak = noisy / low signal
+          Source: phase2_signal_summary.csv · SNR = mean / std across valid rolling anchors (|SNR| ≥ 2 Universal, 1–2 Moderate, &lt; 1 Weak / Era-Dependent)
         </div>
       </div>
     </div>

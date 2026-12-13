@@ -38,18 +38,15 @@
  */
 
 import { NextResponse } from 'next/server';
-import path from 'path';
 import { access } from 'fs/promises';
 
 import type { ApiResponse, Phase3SemanticResult } from '@/types';
 import { embedText, vecToSqlLiteral } from '@/lib/embedder';
-
-// ── Paths ──────────────────────────────────────────────────────────────────────
-
-const PHASE3_DIR   = path.join(process.cwd(), 'data', 'outputs', 'phase3');
-const EMBED_PATH   = path.join(PHASE3_DIR, 'phase3_cluster_embeddings.parquet');
-const LEADERBOARD  = path.join(PHASE3_DIR, 'phase3_leaderboard.csv');
-const SEARCH_BASE  = path.join(PHASE3_DIR, 'phase3_search_base.parquet');
+import {
+  resolveActivePhase3Run,
+  Phase3RunUnavailableError,
+  type ActivePhase3Run,
+} from '@/lib/phase3-run';
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
@@ -124,6 +121,22 @@ export async function GET(request: Request) {
     });
   }
 
+  let run: ActivePhase3Run;
+  try {
+    run = resolveActivePhase3Run();
+  } catch (err) {
+    if (err instanceof Phase3RunUnavailableError) {
+      return NextResponse.json<ApiResponse<{ results: Phase3SemanticResult[]; query: string }>>(
+        { success: false, error: { code: err.code, message: err.message } },
+        { status: err.code === 'TAXONOMY_MISMATCH' ? 409 : 503 },
+      );
+    }
+    return NextResponse.json<ApiResponse<{ results: Phase3SemanticResult[]; query: string }>>(
+      { success: false, error: { code: 'PHASE3_RUN_UNAVAILABLE', message: String(err) } },
+      { status: 503 },
+    );
+  }
+
   // ── Embed query ────────────────────────────────────────────────────────────
   let queryVecLiteral: string;
   try {
@@ -147,22 +160,22 @@ export async function GET(request: Request) {
     );
   }
 
-  const hasEmbed = await fileExists(EMBED_PATH);
+  const hasEmbed = await fileExists(run.files.clusterEmbeddingsParquet);
   if (!hasEmbed) {
     return NextResponse.json<ApiResponse<{ results: Phase3SemanticResult[]; query: string }>>(
-      { success: false, error: { code: 'DATA_NOT_READY', message: 'phase3_cluster_embeddings.parquet not found' } },
+      { success: false, error: { code: 'DATA_NOT_READY', message: 'phase3_cluster_embeddings.parquet not found for active run' } },
       { status: 503 },
     );
   }
 
   const [hasLeaderboard, hasBase] = await Promise.all([
-    fileExists(LEADERBOARD),
-    fileExists(SEARCH_BASE),
+    fileExists(run.files.leaderboardCsv),
+    fileExists(run.files.searchBaseParquet),
   ]);
 
-  const embedPath  = EMBED_PATH.replace(/\\/g, '/');
-  const leaderPath = LEADERBOARD.replace(/\\/g, '/');
-  const basePath   = SEARCH_BASE.replace(/\\/g, '/');
+  const embedPath  = run.files.clusterEmbeddingsParquet.replace(/\\/g, '/');
+  const leaderPath = run.files.leaderboardCsv.replace(/\\/g, '/');
+  const basePath   = run.files.searchBaseParquet.replace(/\\/g, '/');
 
   // ── Build SQL ──────────────────────────────────────────────────────────────
   // VSS extension provides array_cosine_distance / array_cosine_similarity.

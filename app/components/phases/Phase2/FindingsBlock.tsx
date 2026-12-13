@@ -150,7 +150,13 @@ const ANCHOR_COPY: Record<string, { explanation: string; badgeLabel?: string; dr
 };
 
 // ── AnchorStabilitySection ────────────────────────────────────────────────────
-function AnchorStabilitySection({ rows }: { rows: AnchorStabilitySummaryRow[] }) {
+function AnchorStabilitySection({
+  rows,
+  anchorFailures,
+}: {
+  rows: AnchorStabilitySummaryRow[];
+  anchorFailures?: Array<{ anchor_year: number; test_id: string; error: string }>;
+}) {
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [hoveredBtn, setHoveredBtn] = useState<string | null>(null);
@@ -189,6 +195,12 @@ function AnchorStabilitySection({ rows }: { rows: AnchorStabilitySummaryRow[] })
             This check repeats the same test across different anchor years to see whether each relationship
             is stable or whether it depends on a specific historical starting point.
           </p>
+          {anchorFailures && anchorFailures.length > 0 && (
+            <p style={{ fontSize: 12, color: '#fca5a5', margin: '10px 0 0', lineHeight: 1.5 }}>
+              <strong>Omitted / Failed Rolling Anchors ({anchorFailures.length}):</strong>{' '}
+              {anchorFailures.map((f) => `Anchor ${f.anchor_year} (${f.test_id}): ${f.error}`).join(' · ')}
+            </p>
+          )}
         </div>
 
         {/* Overall takeaway */}
@@ -604,7 +616,7 @@ function AnalysisModal({ group, onClose }: { group: FindingsTestGroup; onClose: 
       : 'Weak because |β| is below the moderate threshold (< 0.2).';
 
   // ── Debug logging (to be removed after verification) ─────────────────
-  if (typeof window !== 'undefined') {
+  if (typeof window !== 'undefined' && process.env.NODE_ENV === 'development' && window.location.search.includes('debug_findings=1')) {
     console.log('[AnalysisModal] hypothesis:', group.id, group.testName);
     console.log('[AnalysisModal] predictor:', group.focalSignal, '| target:', group.target);
     console.log('[AnalysisModal] L1 source: phase2_focal_inference.csv');
@@ -961,7 +973,7 @@ export default function FindingsBlock({ data, anchorStability }: FindingsBlockPr
       <div style={{ maxWidth: 1200, width: '100%' }}>
 
         {/* Header */}
-        <div style={{ textAlign: 'center', marginBottom: 56 }}>
+        <div style={{ textAlign: 'center', marginBottom: 32 }}>
           <p style={{ fontSize: 11, letterSpacing: '0.3em', textTransform: 'uppercase', color: '#BFC7D5', margin: '0 0 14px' }}>
             Phase 2 Findings
           </p>
@@ -970,6 +982,33 @@ export default function FindingsBlock({ data, anchorStability }: FindingsBlockPr
           </h3>
           <p style={{ fontSize: 14, color: '#C7CFDB', margin: '0 auto', maxWidth: 600, lineHeight: 1.6 }}>
             Each hypothesis is summarised first by baseline inference, then by supporting pattern checks.
+          </p>
+        </div>
+
+        {/* Methodological Transparency & Provenance Banner (O06C.3) */}
+        <div
+          role="note"
+          aria-label="Phase 2 Analytical Provenance and Limitations"
+          style={{
+            background: 'rgba(255, 214, 10, 0.08)',
+            border: '1px solid rgba(255, 214, 10, 0.35)',
+            borderRadius: 12,
+            padding: '14px 18px',
+            marginBottom: 28,
+          }}
+        >
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10, marginBottom: 6 }}>
+            <span style={{ fontSize: 11, fontWeight: 700, color: '#ffd60a', letterSpacing: '0.06em', textTransform: 'uppercase' }}>
+              {data.provenance?.methodologyLabel ?? 'Historical Methodology Reproduction — Path A'}
+            </span>
+            {data.provenance?.phase2RunId && (
+              <span style={{ fontSize: 11, color: '#a1a1a6', ...MONO }}>
+                Run: {data.provenance.phase2RunId} · Track: {data.provenance.taxonomyTrack}
+              </span>
+            )}
+          </div>
+          <p style={{ margin: 0, fontSize: 12, color: '#d1d5db', lineHeight: 1.55 }}>
+            Associations reproduce the historical Phase 2 specification on canonical v2 TF-IDF clusters and do not establish causation or prospective predictive validity. Known limitations: lifetime citation leakage, raw patent volume confounding, non-temporal 80/20 validation, recent-year citation censoring, and retrospectively constructed subject taxonomy.
           </p>
         </div>
 
@@ -1099,7 +1138,10 @@ export default function FindingsBlock({ data, anchorStability }: FindingsBlockPr
       </section>
 
       {/* Anchor stability — standalone section */}
-      <AnchorStabilitySection rows={anchorStability} />
+      <AnchorStabilitySection
+        rows={anchorStability}
+        anchorFailures={data.provenance?.anchorFailures}
+      />
     </>
   );
 }

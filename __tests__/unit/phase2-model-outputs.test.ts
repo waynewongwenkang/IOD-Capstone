@@ -13,9 +13,9 @@
  */
 
 import type {
+  Phase2FocalInferenceRow,
+  Phase2StandardisedCoefficient,
   Phase2Summary,
-  Phase2HypothesisTest,
-  Phase2ModelCoefficient,
 } from '../../types';
 
 // ── Hypothesis support derivation (mirrors lib/phase2-service.ts logic) ─────
@@ -24,7 +24,7 @@ import type {
  * Derives h1Supported / h2Supported from focal inference rows.
  * Mirrors the logic in `buildLiveSummary()` in lib/phase2-service.ts.
  */
-function deriveHypothesisSupport(hypothesisTests: Phase2HypothesisTest[]): {
+function deriveHypothesisSupport(hypothesisTests: Phase2FocalInferenceRow[]): {
   h1Supported: boolean;
   h2Supported: boolean;
 } {
@@ -39,7 +39,7 @@ function deriveHypothesisSupport(hypothesisTests: Phase2HypothesisTest[]): {
 
 // ── Confirmed Phase 2 output values (from phase2_model_*.csv) ───────────────
 
-const CONFIRMED_HYPOTHESIS_ROWS: Phase2HypothesisTest[] = [
+const CONFIRMED_HYPOTHESIS_ROWS: Phase2FocalInferenceRow[] = [
   {
     testId: 'H1',
     testName: 'Momentum',
@@ -93,7 +93,7 @@ const CONFIRMED_HYPOTHESIS_ROWS: Phase2HypothesisTest[] = [
   },
 ];
 
-const CONFIRMED_COEFFICIENTS: Phase2ModelCoefficient[] = [
+const CONFIRMED_COEFFICIENTS: Phase2StandardisedCoefficient[] = [
   { feature: 'early_scale', survival: -0.4069, impact: 1.1847, quality: -0.0073 },
   { feature: 'early_growth_slope', survival: 0.9766, impact: -0.0114, quality: -0.0053 },
   { feature: 'early_acceleration', survival: -0.4534, impact: -0.0147, quality: 0.0037 },
@@ -112,9 +112,11 @@ describe('Phase2Summary type shape', () => {
       h1Supported:       true,
       h2Supported:       true,
       features:          [],
-      modelCoefficients: CONFIRMED_COEFFICIENTS,
+      modelCoefficients: [],
       modelPerformance:  [],
-      hypothesisTests:   CONFIRMED_HYPOTHESIS_ROWS,
+      hypothesisTests:   [],
+      standardisedCoefficients: CONFIRMED_COEFFICIENTS,
+      focalInference: CONFIRMED_HYPOTHESIS_ROWS,
     };
     expect(summary.windowYears).toBe(3);
     expect(summary.totalClusters).toBe(200);

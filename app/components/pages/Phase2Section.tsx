@@ -153,14 +153,7 @@ export default async function Phase2Section() {
     getSupportingInsightsData(),
   ]);
   const summary = phase2Result.success ? phase2Result.data : null;
-
-  const totalClusters = summary?.totalClusters ?? null;
-  const sustainedCount = summary?.sustainedCount ?? null;
-  const notSustainedCount = summary?.notSustainedCount ?? null;
-  const survivalRate =
-    totalClusters && sustainedCount
-      ? ((sustainedCount / totalClusters) * 100).toFixed(1) + '%'
-      : null;
+  void summary;
 
   return (
     <div id="phase2" style={{ background: '#000000' }}>

@@ -124,6 +124,10 @@ export interface Phase1Summary {
   totalPatents: number;
   yearRange: { start: number; end: number };
   clusters: ClusterSummary[];
+  /** Explicit clustering taxonomy track ('mpnet' | 'tfidf'), derived from manifest/DB metadata */
+  taxonomyTrack?: string;
+  /** Explicit analytical run identifier (e.g. 'v2-mpnet-2026-03-30' or 'v2-tfidf-2026-03-30') */
+  analyticalRunId?: string;
 }
 
 // =============================================================================
@@ -309,6 +313,31 @@ export interface Phase2ModelPerformance {
  *
  * CSV: data/outputs/phase2/phase2_hypothesis_tests.csv
  */
+export interface Phase2StandardisedCoefficient {
+  feature: string;
+  survival: number;
+  impact: number;
+  quality: number;
+}
+
+export interface Phase2FocalInferenceRow {
+  testId: string;
+  testName: string;
+  predictor: string;
+  target: string;
+  baselineMethod: string;
+  coefficient: number;
+  stdError: number;
+  statistic: number;
+  pValue: number;
+  significant95TwoSided: boolean;
+  significant99TwoSided: boolean;
+  ci95Lower: number;
+  ci95Upper: number;
+  ci99Lower: number;
+  ci99Upper: number;
+}
+
 export interface Phase2HypothesisTest {
   /** Feature name */
   feature: string;
@@ -342,6 +371,8 @@ export interface Phase2HypothesisSummaryRow {
   coefficient: number;
   /** Direction of effect: "positive" | "negative" */
   sign: string;
+  /** Signal-to-Noise Ratio (mean / std across rolling anchors) */
+  snr?: number;
   /** Stability tier: "Universal" | "Conditional" | "Weak / Noise" etc. */
   classification: string;
   /** Optional hypothesis label, e.g. "H1 Momentum" | "Exploratory" */
@@ -395,6 +426,18 @@ export interface Phase2Summary {
   modelPerformance: Phase2ModelPerformance[];
   /** Rows from phase2_hypothesis_tests.csv (legacy) */
   hypothesisTests: Phase2HypothesisTest[];
+  /** Standardised coefficients (Era 2) */
+  standardisedCoefficients?: Phase2StandardisedCoefficient[];
+  /** Focal two-sided inference rows (Era 2) */
+  focalInference?: Phase2FocalInferenceRow[];
+  /** Canonical Phase 2 run provenance (O06C) */
+  taxonomyTrack?: string;
+  phase1RunId?: string;
+  phase2RunId?: string;
+  methodologyPath?: string;
+  methodologyLabel?: string;
+  inSampleTrainingSurvivalAucRoc?: number;
+  anchorFailures?: Array<{ anchor_year: number; test_id: string; error: string }>;
   /**
    * Rows from phase2_hypothesis_summary.csv (contract filename, preferred over
    * hypothesisTests when the contract file is present on disk).
@@ -547,6 +590,31 @@ export interface Phase3Summary {
   rocPoints: Phase3RocPoint[];
   /** Count of leaderboard rows per summary_band value */
   bandCounts: Record<string, number>;
+  /** Analytical run provenance for the active Phase 3 run */
+  provenance?: {
+    phase3RunId: string;
+    phase2RunId: string;
+    phase1RunId: string;
+    taxonomyTrack: string;
+    methodologyPath: string;
+    methodologyLabel: string;
+    scoringWindow: number[];
+    volatilityDdofHistorical: number;
+    ddof0VsDdof1Impact?: {
+      clustersWithChangedRank: number;
+      totalClusters: number;
+      maxAbsRankDelta: number;
+      spearmanRho: number;
+    };
+    inSampleTrainingSurvivalAucRoc?: number;
+    embeddingModel: {
+      name: string;
+      dim: number;
+      pooling: string;
+      normalize: boolean;
+    };
+    limitations: string[];
+  };
 }
 
 /**
@@ -571,16 +639,27 @@ export interface Phase3ClusterDetail {
   impactPctRank: number;
   qualityPctRank: number;
   summaryBand: string;
-  /** Full term list from Phase 1 top_terms_by_cluster_tfidf.parquet (15 terms, scores stripped) */
+  /** Full term list from Phase 1 or Phase 3 scored clusters (scores stripped) */
   topTerms: string[];
-  /** Up to 3 representative patents from Phase 1 cluster_assignments.parquet, year 2021–2023 */
+  /** Representative patents or sample title from compatible same-taxonomy artifact */
   representativePatents: {
-    patent_id: string;
-    year: number;
+    patent_id: string | null;
+    year: number | null;
     title: string;
   }[];
-  /** Confirms the title source — always Phase 1 cluster_assignments for traceability */
-  titlesSource: 'phase1_cluster_assignments';
+  /** Explicit provenance of representative titles */
+  titlesSource:
+    | 'projectDuckDB_phase1_cluster_assignments'
+    | 'phase1_cluster_assignments'
+    | 'phase3_scored_clusters_sample_title';
+  /** Analytical run provenance for the active Phase 3 run */
+  provenance?: {
+    phase3RunId: string;
+    phase2RunId: string;
+    phase1RunId: string;
+    taxonomyTrack: string;
+    methodologyLabel: string;
+  };
 }
 
 // =============================================================================

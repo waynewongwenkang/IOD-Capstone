@@ -54,9 +54,15 @@ interface Phase1ClusteringSummaryProps {
  */
 export default function Phase1ClusteringSummary({
   summary: _summary,
+  showTop5 = true,
+  showGrowth = true,
   showLegend = true,
 }: Phase1ClusteringSummaryProps) {
   const clusters = _summary?.clusters ?? [];
+
+  if (!showTop5 && !showGrowth) {
+    return null;
+  }
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', flex: 1, minHeight: 0 }}>
@@ -66,7 +72,7 @@ export default function Phase1ClusteringSummary({
           Technology Cluster Explorer
         </h3>
         <p style={{ fontSize: 13, color: '#bfbfbf', margin: '0 0 8px', lineHeight: 1.5 }}>
-          Descriptive views derived from cluster_assignments.parquet and growth_series.parquet, showing the structure and trajectories identified in Phase 1.
+          Descriptive views derived from canonical v2 TF-IDF clustering (data/projectDuckDB.duckdb and phase1_summary.json), showing the structure and trajectories identified in Phase 1 (2025 is a potentially incomplete corpus year).
         </p>
         <p style={{ fontSize: 13, color: '#bfbfbf', margin: 0, lineHeight: 1.5 }}>
           Select a year range, then click a cluster line or ranking bar to drill down.
@@ -77,7 +83,12 @@ export default function Phase1ClusteringSummary({
       <div style={{ background: '#000000', padding: '0 32px', flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
           {/* @ts-ignore server → client prop */}
-          <Phase1AnalysisPage clusters={clusters} showLegend={showLegend} />
+          <Phase1AnalysisPage
+            clusters={clusters}
+            showLegend={showLegend}
+            taxonomyTrack={_summary?.taxonomyTrack}
+            analyticalRunId={_summary?.analyticalRunId}
+          />
         </div>
       </div>
 

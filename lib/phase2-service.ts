@@ -43,6 +43,11 @@ import { readFile, access } from 'fs/promises';
 import path from 'path';
 
 import { logger } from '@/lib/logger';
+import {
+  resolveActivePhase2Run,
+  Phase2RunUnavailableError,
+  type ActivePhase2Run,
+} from '@/lib/phase2-run';
 import type {
   ApiResponse,
   Phase2Summary,
@@ -54,39 +59,7 @@ import type {
   Phase2AnchorResult,
 } from '@/types';
 
-// ── File paths ────────────────────────────────────────────────────────────────
-
-const PHASE2_DIR = path.join(process.cwd(), 'data', 'outputs', 'phase2');
-const PHASE2_DB_PATH = path.join(PHASE2_DIR, 'phase2.duckdb');
-const SUMMARY_JSON = path.join(PHASE2_DIR, 'phase2_summary.json');
-const FEATURES_PARQUET = path.join(PHASE2_DIR, 'phase2_features_complete.parquet');
-// Phase 1 outputs (for cluster names)
-const PHASE1_DIR = path.join(process.cwd(), 'data', 'outputs', 'phase1');
-const PHASE1_NAMES_PARQUET = path.join(PHASE1_DIR, 'cluster_names_v2_tfidf.parquet');
-const PHASE1_ASSIGNMENTS_PARQUET = path.join(PHASE1_DIR, 'cluster_assignments.parquet');
-const COEFFICIENTS_CSV = path.join(PHASE2_DIR, 'phase2_model_coefficients.csv');
-const PERFORMANCE_CSV = path.join(PHASE2_DIR, 'phase2_model_performance.csv');
-const HYPOTHESIS_CSV = path.join(PHASE2_DIR, 'phase2_hypothesis_tests.csv');
-const MODEL_OUTPUTS_PARQUET = path.join(PHASE2_DIR, 'model_outputs.parquet');
-
-// ── Contract-first file paths (Phase 2 Output Data Contract, March 2026) ─────
-// For each dataset the service tries the contract filename first, then falls
-// back to the legacy notebook-export alias. `chooseFile()` (below) handles
-// resolution and logs which path was actually loaded.
-//
-// NOTE to notebook author — please harmonise in the next export run:
-//   (a) phase2_features.parquet   — add early_quality_percentile,
-//       total_cluster_citations, avg_citations_per_patent (currently only in
-//       phase2_features_complete.parquet). Until resolved the service preserves
-//       the _complete variant as primary for features.
-//   (b) phase2_performance.csv    — rename Target→target, Model→model,
-//       Metric→metric, Score→value to match the contract schema.
-//   (c) predictor_vif.csv         — rename Predictor→feature.
-const CONTRACT_FEATURES_PARQUET  = path.join(PHASE2_DIR, 'phase2_features.parquet');
-const CONTRACT_COEFFICIENTS_CSV  = path.join(PHASE2_DIR, 'phase2_coefficients.csv');
-const CONTRACT_PERFORMANCE_CSV   = path.join(PHASE2_DIR, 'phase2_performance.csv');
-const CONTRACT_HYPOTHESIS_SUMMARY = path.join(PHASE2_DIR, 'phase2_hypothesis_summary.csv');
-const CONTRACT_ANCHOR_RESULTS    = path.join(PHASE2_DIR, 'phase2_anchor_results.csv');
+const PHASE1_DUCKDB_PATH = path.join(process.cwd(), 'data', 'projectDuckDB.duckdb');
 
 // ── File helpers ──────────────────────────────────────────────────────────────
 
@@ -258,106 +231,59 @@ function parseCsv(raw: string): Record<string, string>[] {
 
 // ── DuckDB Parquet query ──────────────────────────────────────────────────────
 
-async function queryFeaturesParquet(): Promise<Phase2ClusterFeature[]> {
+async function queryFeaturesParquet(run: ActivePhase2Run): Promise<Phase2ClusterFeature[]> {
   const duckdb = tryRequireDuckDB();
   if (!duckdb) throw new Error('duckdb-not-installed');
 
-  // Prefer the contract file (phase2_features.parquet) — all 12 columns confirmed
-  // present after the notebook was updated (March 2026 harmonisation).
-  // Falls back to phase2_features_complete.parquet for older exports.
-  const featuresResolved = await chooseFile(
-    'features_parquet',
-    CONTRACT_FEATURES_PARQUET,
-    FEATURES_PARQUET,
-  );
+  const featuresResolved = await chooseFile('features_parquet', run.files.featuresParquet);
   if (!featuresResolved) throw new Error('features-parquet-missing');
 
   const posixPath = featuresResolved.resolvedPath.replace(/\\/g, '/');
-  const posixPhase1Names = PHASE1_NAMES_PARQUET.replace(/\\/g, '/');
-  const posixPhase1Assign = PHASE1_ASSIGNMENTS_PARQUET.replace(/\\/g, '/');
-  // Prefer a pre-initialized DuckDB file (tools/init_phase2_duckdb.py).
-  // Fall back to an in-memory DB if the no-arg constructor is not usable
-  // in the runtime environment (some duckdb Node builds expect an explicit
-  // location). This mirrors the robust pattern used in `phase1-service`.
-  const useDbFile = await fileExists(PHASE2_DB_PATH);
-  const db = useDbFile
-    ? new duckdb.Database(PHASE2_DB_PATH, { access_mode: 'READ_ONLY' })
-    : (() => {
-        try {
-          return new duckdb.Database();
-        } catch {
-          return new duckdb.Database(':memory:');
-        }
-      })();
+  const db = (() => {
+    try {
+      return new duckdb.Database();
+    } catch {
+      return new duckdb.Database(':memory:');
+    }
+  })();
   const conn = db.connect();
 
-  // Attempt to LEFT JOIN human-readable cluster titles from Phase 1 outputs
-  // Prefer `cluster_names_v2_tfidf.parquet` if present; otherwise aggregate
-  // `cluster_assignments.parquet` to derive one name per cluster.
-  let sql: string;
-  if (await fileExists(PHASE1_NAMES_PARQUET)) {
-    sql = `
-      SELECT
-        CAST(f.cluster_label            AS INTEGER) AS cluster_label,
-        CAST(f.early_scale              AS DOUBLE)  AS early_scale,
-        CAST(f.early_growth_slope       AS DOUBLE)  AS early_growth_slope,
-        CAST(f.early_acceleration       AS DOUBLE)  AS early_acceleration,
-        CAST(f.early_volatility         AS DOUBLE)  AS early_volatility,
-        CAST(f.early_quality_z          AS DOUBLE)  AS early_quality_z,
-        CAST(f.early_quality_percentile AS DOUBLE) AS early_quality_percentile,
-        CAST(f.sustained_growth         AS INTEGER) AS sustained_growth,
-        CAST(f.total_cluster_citations  AS DOUBLE)  AS total_cluster_citations,
-        CAST(f.avg_citations_per_patent AS DOUBLE)  AS avg_citations_per_patent,
-        CAST(f.Y_total_impact           AS DOUBLE)  AS Y_total_impact,
-        CAST(f.Y_avg_quality            AS DOUBLE)  AS Y_avg_quality,
-        n.cluster_name_v2               AS cluster_name
-      FROM read_parquet('${posixPath}') AS f
-      LEFT JOIN read_parquet('${posixPhase1Names}') AS n
-        ON CAST(f.cluster_label AS INTEGER) = CAST(n.cluster_label AS INTEGER)
-      ORDER BY cluster_label`;
-  } else if (await fileExists(PHASE1_ASSIGNMENTS_PARQUET)) {
-    // Aggregate assignment names to one per cluster
-    sql = `
-      SELECT
-        CAST(f.cluster_label            AS INTEGER) AS cluster_label,
-        CAST(f.early_scale              AS DOUBLE)  AS early_scale,
-        CAST(f.early_growth_slope       AS DOUBLE)  AS early_growth_slope,
-        CAST(f.early_acceleration       AS DOUBLE)  AS early_acceleration,
-        CAST(f.early_volatility         AS DOUBLE)  AS early_volatility,
-        CAST(f.early_quality_z          AS DOUBLE)  AS early_quality_z,
-        CAST(f.early_quality_percentile AS DOUBLE) AS early_quality_percentile,
-        CAST(f.sustained_growth         AS INTEGER) AS sustained_growth,
-        CAST(f.total_cluster_citations  AS DOUBLE)  AS total_cluster_citations,
-        CAST(f.avg_citations_per_patent AS DOUBLE)  AS avg_citations_per_patent,
-        CAST(f.Y_total_impact           AS DOUBLE)  AS Y_total_impact,
-        CAST(f.Y_avg_quality            AS DOUBLE)  AS Y_avg_quality,
-        names.cluster_name              AS cluster_name
-      FROM read_parquet('${posixPath}') AS f
-      LEFT JOIN (
-        SELECT CAST(clusterId AS INTEGER) AS cluster_label, ANY_VALUE(clusterName) AS cluster_name
-        FROM read_parquet('${posixPhase1Assign}')
-        GROUP BY clusterId
-      ) AS names
-        ON CAST(f.cluster_label AS INTEGER) = names.cluster_label
-      ORDER BY cluster_label`;
-  } else {
-    sql = `
-      SELECT
-        CAST(cluster_label          AS INTEGER) AS cluster_label,
-        CAST(early_scale            AS DOUBLE)  AS early_scale,
-        CAST(early_growth_slope     AS DOUBLE)  AS early_growth_slope,
-        CAST(early_acceleration     AS DOUBLE)  AS early_acceleration,
-        CAST(early_volatility       AS DOUBLE)  AS early_volatility,
-        CAST(early_quality_z        AS DOUBLE)  AS early_quality_z,
-        CAST(early_quality_percentile AS DOUBLE) AS early_quality_percentile,
-        CAST(sustained_growth       AS INTEGER) AS sustained_growth,
-        CAST(total_cluster_citations AS DOUBLE) AS total_cluster_citations,
-        CAST(avg_citations_per_patent AS DOUBLE) AS avg_citations_per_patent,
-        CAST(Y_total_impact         AS DOUBLE)  AS Y_total_impact,
-        CAST(Y_avg_quality          AS DOUBLE)  AS Y_avg_quality
-      FROM read_parquet('${posixPath}')
-      ORDER BY cluster_label`;
+  let clusterNamesMap = new Map<number, string>();
+  if (await fileExists(PHASE1_DUCKDB_PATH)) {
+    try {
+      const p1Db = new duckdb.Database(PHASE1_DUCKDB_PATH, { access_mode: 'READ_ONLY' });
+      const p1Conn = p1Db.connect();
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const nameRows: any[] = await new Promise((resolve, reject) => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        p1Conn.all(
+          `SELECT CAST(clusterId AS INTEGER) AS id, MIN(clusterName) AS name FROM phase1_cluster_assignments GROUP BY clusterId`,
+          (err: Error | null, r?: any[]) => (err ? reject(err) : resolve(r || []))
+        );
+      });
+      for (const nr of nameRows) {
+        if (nr.name) clusterNamesMap.set(Number(nr.id), String(nr.name));
+      }
+      try { p1Conn.close(); } catch { /* ignore */ }
+      try { p1Db.close(); } catch { /* ignore */ }
+    } catch {
+      // non-fatal: fall back to null names
+    }
   }
+
+  const sql = `
+    SELECT
+      CAST(cluster_label          AS INTEGER) AS cluster_label,
+      CAST(early_scale            AS DOUBLE)  AS early_scale,
+      CAST(early_growth_slope     AS DOUBLE)  AS early_growth_slope,
+      CAST(early_acceleration     AS DOUBLE)  AS early_acceleration,
+      CAST(early_volatility       AS DOUBLE)  AS early_volatility,
+      CAST(early_quality_z        AS DOUBLE)  AS early_quality_z,
+      CAST(sustained_growth       AS INTEGER) AS sustained_growth,
+      CAST(Y_total_impact         AS DOUBLE)  AS Y_total_impact,
+      CAST(Y_avg_quality          AS DOUBLE)  AS Y_avg_quality
+    FROM read_parquet('${posixPath}')
+    ORDER BY cluster_label`;
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const rows: any[] = await new Promise((resolve, reject) => {
@@ -368,22 +294,24 @@ async function queryFeaturesParquet(): Promise<Phase2ClusterFeature[]> {
   try { conn.close(); } catch { /* ignore */ }
   try { db.close(); }  catch { /* ignore */ }
 
-  return rows.map((r) => ({
-    cluster_label: Number(r.cluster_label),
-    early_scale: Number(r.early_scale),
-    early_growth_slope: Number(r.early_growth_slope),
-    early_acceleration: Number(r.early_acceleration),
-    early_volatility: Number(r.early_volatility),
-    early_quality_z: Number(r.early_quality_z),
-    early_quality_percentile: Number(r.early_quality_percentile ?? 0),
-    sustained_growth: Number(r.sustained_growth) as 0 | 1,
-    avg_citations_per_patent: Number(r.avg_citations_per_patent ?? 0),
-    total_cluster_citations: Number(r.total_cluster_citations ?? 0),
-    Y_total_impact: Number(r.Y_total_impact ?? 0),
-    Y_avg_quality: Number(r.Y_avg_quality ?? 0),
-    // map any joined title field to `cluster_name` for UI consumption
-    cluster_name: (r.cluster_name ?? r.clusterName ?? null) as string | null,
-  }));
+  return rows.map((r) => {
+    const cid = Number(r.cluster_label);
+    return {
+      cluster_label: cid,
+      early_scale: Number(r.early_scale),
+      early_growth_slope: Number(r.early_growth_slope),
+      early_acceleration: Number(r.early_acceleration),
+      early_volatility: Number(r.early_volatility),
+      early_quality_z: Number(r.early_quality_z),
+      early_quality_percentile: 0,
+      sustained_growth: Number(r.sustained_growth) as 0 | 1,
+      avg_citations_per_patent: 0,
+      total_cluster_citations: 0,
+      Y_total_impact: Number(r.Y_total_impact ?? 0),
+      Y_avg_quality: Number(r.Y_avg_quality ?? 0),
+      cluster_name: clusterNamesMap.get(cid) ?? null,
+    };
+  });
 }
 
 /**
@@ -391,148 +319,97 @@ async function queryFeaturesParquet(): Promise<Phase2ClusterFeature[]> {
  * non-fatal — the file may not exist in current exports and callers should
  * treat the result as optional.
  */
-async function readModelOutputsParquet(): Promise<Record<string, unknown>[]> {
-  const duckdb = tryRequireDuckDB();
-  if (!duckdb) return [];
-  if (!(await fileExists(MODEL_OUTPUTS_PARQUET))) return [];
-
-  const posixPath = MODEL_OUTPUTS_PARQUET.replace(/\\/g, '/');
-  const useDbFile = await fileExists(PHASE2_DB_PATH);
-  const db = useDbFile
-    ? new duckdb.Database(PHASE2_DB_PATH, { access_mode: 'READ_ONLY' })
-    : (() => {
-        try {
-          return new duckdb.Database();
-        } catch {
-          return new duckdb.Database(':memory:');
-        }
-      })();
-  const conn = db.connect();
-  const sql = `SELECT * FROM read_parquet('${posixPath}') ORDER BY 1`;
-
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const rows: any[] = await new Promise((resolve, reject) => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    conn.all(sql, (err: Error | null, r?: any[]) => (err ? reject(err) : resolve(r || [])));
-  });
-
-  try { conn.close(); } catch {}
-  try { db.close(); } catch {}
-  return rows as Record<string, unknown>[];
-}
+// (Legacy unused readModelOutputsParquet removed in V1.1)
 
 // ── CSV readers ───────────────────────────────────────────────────────────────
 
-async function readCoefficients(): Promise<Phase2ModelCoefficient[]> {
-  const resolved = await chooseFile('coefficients', CONTRACT_COEFFICIENTS_CSV, COEFFICIENTS_CSV);
+async function readCoefficients(run: ActivePhase2Run): Promise<Phase2ModelCoefficient[]> {
+  const resolved = await chooseFile('coefficients', run.files.coefficientsCsv);
   if (!resolved) return [];
   const raw = await readFile(resolved.resolvedPath, 'utf-8');
   const rows = parseCsv(raw);
-  warnMissingColumns(resolved.resolvedFilename, rows, [
-    'feature', 'survival_logit_beta', 'impact_ols_beta', 'quality_ols_beta',
-  ]);
   return rows
     .map((r) => {
-      const feature = pickField(r, [
-        'Feature', 'feature', 'Unnamed: 0', '',
-      ]);
-      const survival = parseFloat(pickField(r, [
-        'Survival_Logit_Beta', 'Survival_Logit_Beta_Std', 'Survival (Sustained Growth)', 'survival', 'beta_survival',
-      ], '0'));
-      const empire = parseFloat(pickField(r, [
-        'Impact_OLS_Beta', 'Impact_OLS_Beta_Std', 'Empire (Total Impact)', 'empire', 'beta_impact',
-      ], '0'));
-      const diamond = parseFloat(pickField(r, [
-        'Quality_OLS_Beta', 'Quality_OLS_Beta_Std', 'Diamond (Future Quality)', 'diamond', 'beta_quality',
-      ], '0'));
+      const feature = pickField(r, ['Feature', 'feature', 'Unnamed: 0', '']);
+      const survival = parseFloat(pickField(r, ['Survival_Logit_Beta_Std', 'Survival_Logit_Beta', 'survival'], '0'));
+      const empire = parseFloat(pickField(r, ['Impact_OLS_Beta_Std', 'Impact_OLS_Beta', 'empire'], '0'));
+      const diamond = parseFloat(pickField(r, ['Quality_OLS_Beta_Std', 'Quality_OLS_Beta', 'diamond'], '0'));
       return { feature: feature.trim(), survival, empire, diamond };
     })
     .filter((r) => r.feature !== '');
 }
 
-async function readPerformance(): Promise<Phase2ModelPerformance[]> {
-  const resolved = await chooseFile('performance', CONTRACT_PERFORMANCE_CSV, PERFORMANCE_CSV);
+async function readPerformance(run: ActivePhase2Run): Promise<Phase2ModelPerformance[]> {
+  const resolved = await chooseFile('performance', run.files.performanceCsv);
   if (!resolved) return [];
   const raw = await readFile(resolved.resolvedPath, 'utf-8');
   const rows = parseCsv(raw);
-  // Schema note: contract expects target/model/metric/value; actual file uses
-  // Target/Model/Metric/Score (capitalised). pickField handles both.
-  warnMissingColumns(resolved.resolvedFilename, rows, ['model', 'metric', 'value']);
+  const targetDescMap: Record<string, string> = {
+    survival: '80/20 non-temporal split on 1976 baseline anchor (L2 Logistic)',
+    impact: '80/20 non-temporal split on 1976 baseline anchor (Ridge regression)',
+    quality: '80/20 non-temporal split on 1976 baseline anchor (Ridge regression)',
+  };
   return rows
-    .map((r) => ({
-      model: pickField(r, ['Model', 'model']).trim(),
-      metric: pickField(r, ['Metric', 'metric']).trim(),
-      value: parseFloat(pickField(r, ['Score', 'Value', 'value', 'score'], '0')),
-      description: pickField(r, ['Description', 'description', 'Target', 'target']).trim(),
-    }))
+    .map((r) => {
+      const target = pickField(r, ['Target', 'target']).trim();
+      const rawModel = pickField(r, ['Model', 'model']).trim();
+      const metric = pickField(r, ['Metric', 'metric']).trim();
+      const value = parseFloat(pickField(r, ['Value', 'value', 'Score', 'score'], '0'));
+      const model = target ? `${target} (${rawModel})` : rawModel;
+      const description =
+        pickField(r, ['Description', 'description']).trim() ||
+        targetDescMap[target.toLowerCase()] ||
+        target;
+      return { model, metric, value, description };
+    })
     .filter((r) => r.model !== '');
 }
 
-async function readHypotheses(): Promise<Phase2HypothesisTest[]> {
-  // Targets the legacy phase2_hypothesis_tests.csv schema only.
-  // For the richer contract schema (stability classification, SNR, CV),
-  // see readHypothesisSummary() below.
-  if (!(await fileExists(HYPOTHESIS_CSV))) return [];
-  const raw = await readFile(HYPOTHESIS_CSV, 'utf-8');
+async function readHypotheses(run: ActivePhase2Run): Promise<Phase2HypothesisTest[]> {
+  if (!(await fileExists(run.files.focalInferenceCsv))) return [];
+  const raw = await readFile(run.files.focalInferenceCsv, 'utf-8');
   const rows = parseCsv(raw);
   return rows
-    .map((r) => ({
-      feature: pickField(r, ['Feature', 'feature', 'predictor', 'Predictor']).trim(),
-      coefficient: parseFloat(pickField(r, ['Coefficient', 'coefficient', 'coef', 'beta'], '0')),
-      pValue: parseFloat(pickField(r, ['P-Value', 'p_value', 'pvalue', 'pValue'], '1')),
-      significance: pickField(r, ['Significance', 'significance'], 'ns').trim(),
-      evidence: pickField(r, ['Evidence', 'evidence'], '').trim(),
-    }))
+    .map((r) => {
+      const feature = pickField(r, ['predictor', 'Feature', 'feature']).trim();
+      const coefficient = parseFloat(pickField(r, ['coefficient_raw', 'Coefficient', 'coefficient'], '0'));
+      const pValue = parseFloat(pickField(r, ['p_value_two_sided', 'P-Value', 'p_value'], '1'));
+      const significance = pValue < 0.01 ? '***' : pValue < 0.05 ? '**' : pValue < 0.1 ? '*' : 'ns';
+      const evidence = pValue < 0.05 ? 'Reject H0 (associated)' : 'Fail to Reject H0';
+      return { feature, coefficient, pValue, significance, evidence };
+    })
     .filter((r) => r.feature !== '');
 }
 
-/**
- * Read phase2_hypothesis_summary.csv (contract filename; preferred).
- * Falls back to phase2_hypothesis_tests.csv when the contract file is absent.
- *
- * Produces Phase2HypothesisSummaryRow[] with stable normalised field names
- * regardless of the source file's column naming or casing.
- */
-async function readHypothesisSummary(): Promise<Phase2HypothesisSummaryRow[]> {
+async function readHypothesisSummary(run: ActivePhase2Run): Promise<Phase2HypothesisSummaryRow[]> {
   const resolved = await chooseFile(
     'hypothesis_summary',
-    CONTRACT_HYPOTHESIS_SUMMARY,
-    HYPOTHESIS_CSV,
+    run.files.signalSummaryCsv,
+    run.files.hypothesisSummaryCsv,
   );
   if (!resolved) return [];
   const raw = await readFile(resolved.resolvedPath, 'utf-8');
   const rows = parseCsv(raw);
-  warnMissingColumns(resolved.resolvedFilename, rows, [
-    'predictor', 'target', 'coefficient', 'sign', 'classification',
-  ]);
   return rows
-    .map((r): Phase2HypothesisSummaryRow => ({
-      predictor: pickField(r, ['predictor', 'Predictor', 'Feature', 'feature']).trim(),
-      target: pickField(r, ['target', 'Target']).trim(),
-      coefficient: parseFloat(
-        pickField(r, ['coefficient', 'Coefficient', 'coef', 'beta'], '0'),
-      ),
-      sign: pickField(r, ['sign', 'Sign', 'direction', 'Direction']).trim(),
-      classification: pickField(r, [
-        'classification', 'Classification', 'significance', 'Significance',
-      ]).trim(),
-      hypothesis: pickField(r, ['hypothesis', 'Hypothesis']) || undefined,
-    }))
+    .map((r): Phase2HypothesisSummaryRow => {
+      const coef = parseFloat(pickField(r, ['coefficient', 'Coefficient', 'coef', 'beta'], '0'));
+      const snrRaw = pickField(r, ['snr', 'SNR'], '');
+      const snr = snrRaw !== '' && !Number.isNaN(parseFloat(snrRaw)) ? parseFloat(snrRaw) : undefined;
+      return {
+        predictor: pickField(r, ['predictor', 'Predictor', 'Feature', 'feature']).trim(),
+        target: pickField(r, ['target', 'Target']).trim(),
+        coefficient: coef,
+        sign: pickField(r, ['sign', 'Sign', 'direction', 'Direction']).trim() || (coef >= 0 ? 'positive' : 'negative'),
+        snr,
+        classification: pickField(r, ['classification', 'Classification', 'significance', 'Significance']).trim(),
+        hypothesis: pickField(r, ['hypothesis', 'Hypothesis']) || undefined,
+      };
+    })
     .filter((r) => r.predictor !== '');
 }
 
-/**
- * Read phase2_anchor_results.csv — longitudinal coefficient values for every
- * anchor year (1976–2015). No legacy alias exists for this file.
- *
- * Handles both:
- *   Wide format (new, March 2026): anchor_year, predictor, survival_coef, impact_coef, quality_coef
- *   Long format (legacy): anchor_year, predictor, target, coefficient, sign, rank
- *
- * Produces Phase2AnchorResult[] (long format) regardless of source format.
- */
-async function readAnchorResults(): Promise<Phase2AnchorResult[]> {
-  const resolved = await chooseFile('anchor_results', CONTRACT_ANCHOR_RESULTS);
+async function readAnchorResults(run: ActivePhase2Run): Promise<Phase2AnchorResult[]> {
+  const resolved = await chooseFile('anchor_results', run.files.anchorResultsCsv);
   if (!resolved) return [];
   const raw = await readFile(resolved.resolvedPath, 'utf-8');
   const rows = parseCsv(raw);
@@ -606,7 +483,7 @@ async function readAnchorResults(): Promise<Phase2AnchorResult[]> {
 
 // ── Assemble summary ──────────────────────────────────────────────────────────
 
-async function buildLiveSummary(): Promise<Phase2Summary> {
+async function buildLiveSummary(run: ActivePhase2Run): Promise<Phase2Summary> {
   const [
     features,
     modelCoefficients,
@@ -615,38 +492,33 @@ async function buildLiveSummary(): Promise<Phase2Summary> {
     hypothesisSummary,
     anchorResults,
   ] = await Promise.all([
-    queryFeaturesParquet().catch((err) => {
+    queryFeaturesParquet(run).catch((err) => {
       logger.warn('phase2_duckdb_features_failed', { error: (err as Error).message });
       return [] as Phase2ClusterFeature[];
     }),
-    readCoefficients(),
-    readPerformance(),
-    readHypotheses(),
-    readHypothesisSummary(),
-    readAnchorResults(),
+    readCoefficients(run),
+    readPerformance(run),
+    readHypotheses(run),
+    readHypothesisSummary(run),
+    readAnchorResults(run),
   ]);
 
-  // If DuckDB returned no features (native module unavailable or query failed),
-  // throw so the caller can fall back to the JSON summary which has real data.
   if (features.length === 0) {
-    throw new Error('duckdb-features-empty: falling back to json');
+    throw new Error('duckdb-features-empty: falling back to active run json');
   }
 
   const sustainedCount = features.filter((f) => f.sustained_growth === 1).length;
   const notSustainedCount = features.filter((f) => f.sustained_growth === 0).length;
 
-  // Derive hypothesis support from evidence column
-  // H1 — Citation Influence: early_scale feature
-  // H2 — Early Signal: early_growth_slope feature
   const h1Supported = hypothesisTests.some(
-    (t) => t.feature === 'early_scale' && t.evidence.toLowerCase().startsWith('reject'),
+    (t) => t.feature === 'early_growth_slope' && t.evidence.toLowerCase().startsWith('reject'),
   );
   const h2Supported = hypothesisTests.some(
-    (t) => t.feature === 'early_growth_slope' && t.evidence.toLowerCase().startsWith('reject'),
+    (t) => t.feature === 'early_scale' && t.evidence.toLowerCase().startsWith('reject'),
   );
 
   return {
-    windowYears: 3, // features are computed using Years 0–2 (3 years)
+    windowYears: 3,
     totalClusters: features.length,
     sustainedCount,
     notSustainedCount,
@@ -658,36 +530,39 @@ async function buildLiveSummary(): Promise<Phase2Summary> {
     hypothesisTests,
     hypothesisSummary,
     anchorResults,
+    taxonomyTrack: run.taxonomyTrack,
+    phase1RunId: run.phase1RunId,
+    phase2RunId: run.phase2RunId,
+    methodologyPath: run.methodologyPath,
+    methodologyLabel: run.methodologyLabel,
+    inSampleTrainingSurvivalAucRoc: run.inSampleSurvivalAucRoc,
+    anchorFailures: run.anchorFailures,
   };
 }
 
-// ── Public API ────────────────────────────────────────────────────────────────
-
-/**
- * Returns the Phase 2 summary combining all four data sources.
- *
- * @description
- * Attempts to read data live (DuckDB for Parquet + direct file reads for CSVs).
- * Falls back to the pre-generated phase2_summary.json when live mode fails.
- * Returns `PHASE2_NOT_READY` when neither source is available, allowing callers
- * to render a pending state without crashing.
- *
- * @returns {Promise<ApiResponse<Phase2Summary>>}
- */
 export async function getPhase2Summary(): Promise<ApiResponse<Phase2Summary>> {
-  // ── Primary: live DuckDB + CSV reads ─────────────────────────────────────
-  const hasParquet = (await fileExists(FEATURES_PARQUET)) || (await fileExists(CONTRACT_FEATURES_PARQUET));
-  const hasCoeff   = (await fileExists(CONTRACT_COEFFICIENTS_CSV)) || (await fileExists(COEFFICIENTS_CSV));
-  const hasPerf    = (await fileExists(CONTRACT_PERFORMANCE_CSV))  || (await fileExists(PERFORMANCE_CSV));
-  const hasHyp     = (await fileExists(CONTRACT_HYPOTHESIS_SUMMARY)) || (await fileExists(HYPOTHESIS_CSV));
-  const hasAnchor  =  await fileExists(CONTRACT_ANCHOR_RESULTS);
-  const anyLiveFile = hasParquet || hasCoeff || hasPerf || hasHyp || hasAnchor;
+  let run: ActivePhase2Run;
+  try {
+    run = resolveActivePhase2Run();
+  } catch (err) {
+    const code = err instanceof Phase2RunUnavailableError ? err.code : 'PHASE2_RUN_UNAVAILABLE';
+    const message = err instanceof Error ? err.message : 'Phase 2 active run unavailable';
+    logger.error('phase2_active_run_unavailable', { code, error: message });
+    return { success: false, error: { code, message } };
+  }
 
-  if (anyLiveFile) {
+  const hasParquet = await fileExists(run.files.featuresParquet);
+  const hasCoeff = await fileExists(run.files.coefficientsCsv);
+  const hasPerf = await fileExists(run.files.performanceCsv);
+  const hasHyp = (await fileExists(run.files.signalSummaryCsv)) || (await fileExists(run.files.hypothesisSummaryCsv));
+  const hasAnchor = await fileExists(run.files.anchorResultsCsv);
+
+  if (hasParquet || hasCoeff || hasPerf || hasHyp || hasAnchor) {
     try {
-      const data = await buildLiveSummary();
+      const data = await buildLiveSummary(run);
 
       logger.info('phase2_summary_retrieved', {
+        phase2RunId: run.phase2RunId,
         totalClusters: data.totalClusters,
         sustainedCount: data.sustainedCount,
         coefficients: data.modelCoefficients.length,
@@ -696,57 +571,43 @@ export async function getPhase2Summary(): Promise<ApiResponse<Phase2Summary>> {
         source: 'live',
       });
 
-      // Expose the source inside the returned `data` object so callers can
-      // distinguish live vs fallback programmatically without changing any
-      // existing field names or behaviour.
-      // Keep the Phase2Summary type intact by asserting the augmented shape.
       return {
         success: true,
         data: { ...(data as unknown as Record<string, unknown>), source: 'live' } as unknown as typeof data,
       };
     } catch (liveErr) {
       logger.warn('phase2_live_read_failed', {
+        phase2RunId: run.phase2RunId,
         error: (liveErr as Error).message,
-        hint: 'Falling back to phase2_summary.json',
+        hint: 'Falling back to active run phase2_summary.json',
       });
     }
   }
 
-  // ── Fallback: pre-generated JSON ──────────────────────────────────────────
   try {
-    const raw = await readFile(SUMMARY_JSON, 'utf-8');
-    const data = JSON.parse(raw) as Phase2Summary;
-
-    logger.info('phase2_summary_retrieved', {
-      totalClusters: data.totalClusters,
-      source: 'json_fallback',
-    });
+    const raw = await readFile(run.files.summaryJson, 'utf-8');
+    const parsed = JSON.parse(raw) as Phase2Summary;
+    const data: Phase2Summary = {
+      ...parsed,
+      taxonomyTrack: parsed.taxonomyTrack ?? run.taxonomyTrack,
+      phase1RunId: parsed.phase1RunId ?? run.phase1RunId,
+      phase2RunId: parsed.phase2RunId ?? run.phase2RunId,
+      methodologyPath: parsed.methodologyPath ?? run.methodologyPath,
+      methodologyLabel: parsed.methodologyLabel ?? run.methodologyLabel,
+      inSampleTrainingSurvivalAucRoc: parsed.inSampleTrainingSurvivalAucRoc ?? run.inSampleSurvivalAucRoc,
+      anchorFailures: parsed.anchorFailures ?? run.anchorFailures,
+    };
 
     return {
       success: true,
       data: { ...(data as unknown as Record<string, unknown>), source: 'json_fallback' } as unknown as typeof data,
     };
   } catch (jsonErr) {
-    const isNotFound = (jsonErr as NodeJS.ErrnoException).code === 'ENOENT';
-
-    if (isNotFound) {
-      logger.warn('phase2_not_ready', {
-        hint: 'Run tools/export_phase2_summary.py after completing the Phase 2 notebook.',
-      });
-      return {
-        success: false,
-        error: {
-          code: 'PHASE2_NOT_READY',
-          message: 'Phase 2 data not yet available. Complete the Phase 2 notebook and run export_phase2_summary.py.',
-        },
-      };
-    }
-
     const message = jsonErr instanceof Error ? jsonErr.message : 'Unknown error';
-    logger.error('phase2_read_error', { error: message });
+    logger.error('phase2_read_error', { phase2RunId: run.phase2RunId, error: message });
     return {
       success: false,
-      error: { code: 'PHASE2_READ_ERROR', message },
+      error: { code: 'PHASE2_RUN_UNAVAILABLE', message },
     };
   }
 }

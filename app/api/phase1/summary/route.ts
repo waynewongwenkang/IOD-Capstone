@@ -19,80 +19,62 @@
  * - Run tools/init_phase1_duckdb.py to create/update phase1.duckdb.
  */
 
-import { readFile, access } from 'fs/promises';
+import { readFile } from 'fs/promises';
 import { NextResponse } from 'next/server';
 import path from 'path';
 
 import type { ApiResponse, Phase1Summary, ClusterSummary, TechTimeSeriesPoint } from '@/types';
+import { getProjectDuckDBProvenance, queryProjectDuckDB } from '@/lib/project-duckdb';
+import { enrichPhase1SummaryProvenance } from '@/lib/phase1-service';
 
 const PHASE1_DIR = path.join(process.cwd(), 'data', 'outputs', 'phase1');
 const SUMMARY_PATH = path.join(PHASE1_DIR, 'phase1_summary.json');
-const PHASE1_DB_PATH = path.join(PHASE1_DIR, 'phase1.duckdb');
-const GROWTH_PARQUET = path.join(PHASE1_DIR, 'growth_series.parquet');
-const ASSIGNMENTS_PARQUET = path.join(PHASE1_DIR, 'cluster_assignments.parquet');
 
-async function fileExists(p: string): Promise<boolean> {
-  try {
-    await access(p);
-    return true;
-  } catch {
-    return false;
-  }
+function stripScore(s: string): string {
+  return s.replace(/\s*\(\d+(?:\.\d+)?\)\s*$/, '').trim();
 }
 
-function tryRequireDuckDB(): any | null {
+function parseTopTerms(raw: unknown): string[] {
+  if (!raw) return [];
+  if (Array.isArray(raw)) return (raw as unknown[]).map((s) => stripScore(String(s))).filter(Boolean);
+  const str = String(raw).trim();
+  if (!str) return [];
+  if (str.includes('|') && !str.startsWith('[')) {
+    return str.split('|').map((s) => stripScore(s)).filter(Boolean);
+  }
   try {
-    // prefer CommonJS require because duckdb package exports CommonJS
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
-    return require('duckdb');
-  } catch (err) {
-    return null;
+    const inner = str.replace(/^\[|\]$/g, '');
+    const items = inner.match(/'[^']*'|"[^"]*"/g) ?? [];
+    return items.map((s) => stripScore(s.replace(/^['"]/, '').replace(/['"]$/, ''))).filter(Boolean);
+  } catch {
+    return [];
   }
 }
 
 async function queryPhase1Live(): Promise<Phase1Summary> {
-  const duckdb = tryRequireDuckDB();
-  if (!duckdb) throw new Error('duckdb-not-installed');
+  const [prov, totalsRows, namesRows, ttRows, gsRows] = await Promise.all([
+    getProjectDuckDBProvenance(),
+    queryProjectDuckDB<{ totalClusters: number | bigint; totalPatents: number | bigint; yearMin: number | bigint; yearMax: number | bigint }>(
+      `SELECT COUNT(DISTINCT clusterId) AS totalClusters, SUM(count) AS totalPatents, MIN(year) AS yearMin, MAX(year) AS yearMax FROM phase1_growth_series`
+    ),
+    queryProjectDuckDB<{ clusterId: number | bigint; clusterName: string }>(
+      `SELECT clusterId, ANY_VALUE(clusterName) AS clusterName FROM phase1_cluster_assignments GROUP BY clusterId`
+    ),
+    queryProjectDuckDB<{ clusterId: number | bigint; top_terms: string }>(
+      `SELECT clusterId, top_terms FROM phase1_top_terms`
+    ),
+    queryProjectDuckDB<{ clusterId: number | bigint; year: number | bigint; count: number | bigint }>(
+      `SELECT clusterId, year, count FROM phase1_growth_series ORDER BY clusterId, year`
+    ),
+  ]);
 
-  // Prefer persistent .duckdb (views registered by init_phase1_duckdb.py)
-  // so DuckDB can use its own metadata cache. Fall back to read_parquet().
-  const useDbFile = await fileExists(PHASE1_DB_PATH);
-  const db = useDbFile
-    ? new duckdb.Database(PHASE1_DB_PATH, { access_mode: 'READ_ONLY' })
-    : new duckdb.Database();
-  const conn = db.connect();
-
-  // Source expressions depend on whether we have a persistent DB with views
-  const growthSrc = useDbFile
-    ? 'growth_series'
-    : `read_parquet('${GROWTH_PARQUET.replace(/\\/g, '/')}')`;
-  const assignmentsSrc = useDbFile
-    ? 'cluster_assignments'
-    : `read_parquet('${ASSIGNMENTS_PARQUET.replace(/\\/g, '/')}')`;
-
-  // 1) Top-level totals
-  const totalsSql = `SELECT COUNT(DISTINCT clusterId) AS totalClusters, SUM(count) AS totalPatents, MIN(year) AS yearMin, MAX(year) AS yearMax FROM ${growthSrc}`;
-
-  const totals = await new Promise<any>((resolve, reject) => {
-    conn.all(totalsSql, (err: Error | null, rows?: any[]) => (err ? reject(err) : resolve(rows && rows[0])));
-  });
-
-  // 2) Cluster names (one per cluster) — dedupe via GROUP BY
-  const namesSql = `SELECT clusterId, ANY_VALUE(clusterName) as clusterName FROM ${assignmentsSrc} GROUP BY clusterId`;
-  const namesRows: Array<{ clusterId: number; clusterName: string }> = await new Promise((resolve, reject) => {
-    conn.all(namesSql, (err: Error | null, rows?: any[]) => (err ? reject(err) : resolve(rows || [])));
-  });
-
+  const totals = totalsRows[0];
   const nameMap = new Map<number, string>();
   for (const r of namesRows) nameMap.set(Number(r.clusterId), r.clusterName ?? `Cluster ${r.clusterId}`);
 
-  // 3) Read growth series ordered by clusterId, year
-  const gsSql = `SELECT clusterId, year, count FROM ${growthSrc} ORDER BY clusterId, year`;
-  const gsRows: Array<{ clusterId: number; year: number; count: number }> = await new Promise((resolve, reject) => {
-    conn.all(gsSql, (err: Error | null, rows?: any[]) => (err ? reject(err) : resolve(rows || [])));
-  });
+  const termsMap = new Map<number, string[]>();
+  for (const r of ttRows) termsMap.set(Number(r.clusterId), parseTopTerms(r.top_terms));
 
-  // Assemble clusters
   const clustersMap = new Map<number, ClusterSummary & { growthSeries: TechTimeSeriesPoint[] }>();
   for (const row of gsRows) {
     const cid = Number(row.clusterId);
@@ -104,7 +86,7 @@ async function queryPhase1Live(): Promise<Phase1Summary> {
         startYear: Number(row.year),
         endYear: Number(row.year),
         growthSeries: [],
-        topTerms: [],
+        topTerms: termsMap.get(cid) ?? [],
       });
     }
     const entry = clustersMap.get(cid)!;
@@ -116,11 +98,6 @@ async function queryPhase1Live(): Promise<Phase1Summary> {
     if (y > entry.endYear) entry.endYear = y;
   }
 
-  // Close connection
-  try { conn.close(); } catch (e) { /* ignore */ }
-  try { db.close(); }  catch (e) { /* ignore */ }
-
-  // Convert to array and sort by totalPatents desc
   const clusters = Array.from(clustersMap.values())
     .map((c) => ({
       clusterId: c.clusterId,
@@ -133,14 +110,14 @@ async function queryPhase1Live(): Promise<Phase1Summary> {
     }))
     .sort((a, b) => b.totalPatents - a.totalPatents);
 
-  const summary: Phase1Summary = {
+  return {
     totalClusters: Number(totals?.totalClusters ?? clusters.length),
     totalPatents: Number(totals?.totalPatents ?? clusters.reduce((s, c) => s + c.totalPatents, 0)),
     yearRange: { start: Number(totals?.yearMin ?? 0), end: Number(totals?.yearMax ?? 0) },
     clusters,
+    taxonomyTrack: prov.taxonomyTrack,
+    analyticalRunId: prov.analyticalRunId,
   };
-
-  return summary;
 }
 
 export async function GET(request: Request): Promise<NextResponse<ApiResponse<Phase1Summary>>> {
@@ -151,7 +128,7 @@ export async function GET(request: Request): Promise<NextResponse<ApiResponse<Ph
   if (!live) {
     try {
       const raw = await readFile(SUMMARY_PATH, 'utf-8');
-      const data = JSON.parse(raw) as Phase1Summary;
+      const data = enrichPhase1SummaryProvenance(JSON.parse(raw) as Phase1Summary);
       return NextResponse.json({ success: true, data }, { status: 200 });
     } catch (error) {
       // fall through to live mode if JSON missing

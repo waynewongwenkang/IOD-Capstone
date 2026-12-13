@@ -13,8 +13,10 @@
  */
 
 import React from 'react';
+import { getPhase2Summary } from '@/lib/phase2-service';
 import { getPhase3Summary } from '@/lib/phase3-service';
 import LeaderboardTable from '@/app/components/phases/Phase3ScoringSummary/LeaderboardTable';
+import type { ScoringValidationMetrics } from '@/app/components/phases/Phase3ScoringSummary/ScoringValidationModal';
 import PseudoSemanticSection from '@/app/components/phases/Phase3ScoringSummary/PseudoSemanticSection';
 import ScoreInterpretationSection from '@/app/components/phases/Phase3ScoringSummary/ScoreInterpretationSection';
 import Phase3ClosingSection from '@/app/components/phases/Phase3ScoringSummary/Phase3ClosingSection';
@@ -57,7 +59,36 @@ const SCORING_STEPS = [
  * @returns {Promise<JSX.Element>}
  */
 export default async function Phase3Section() {
-  const phase3Result = await getPhase3Summary();
+  const [phase2Result, phase3Result] = await Promise.all([
+    getPhase2Summary(),
+    getPhase3Summary(),
+  ]);
+
+  let validationMetrics: ScoringValidationMetrics | undefined;
+  if (phase3Result.success && phase3Result.data) {
+    const p2Perf = phase2Result.success && phase2Result.data ? phase2Result.data.modelPerformance : [];
+    const findPerf = (target: string, metric: string): number | null => {
+      const row = p2Perf.find(
+        (r) =>
+          r.model.toLowerCase().includes(target.toLowerCase()) &&
+          r.metric.toLowerCase() === metric.toLowerCase()
+      );
+      return typeof row?.value === 'number' && Number.isFinite(row.value) ? row.value : null;
+    };
+    validationMetrics = {
+      heldOutSurvivalRocAuc: findPerf('Survival', 'ROC-AUC'),
+      heldOutImpactR2: findPerf('Impact', 'R2'),
+      heldOutQualityR2: findPerf('Quality', 'R2'),
+      inSampleSurvivalRocAuc:
+        phase3Result.data.provenance?.inSampleTrainingSurvivalAucRoc ??
+        (Number.isFinite(phase3Result.data.survivalAucRoc) ? phase3Result.data.survivalAucRoc : null),
+      phase2RunId: phase3Result.data.provenance?.phase2RunId ?? (phase2Result.success ? phase2Result.data.phase2RunId : undefined),
+      phase3RunId: phase3Result.data.provenance?.phase3RunId,
+      taxonomyTrack: phase3Result.data.provenance?.taxonomyTrack,
+      methodologyLabel: phase3Result.data.provenance?.methodologyLabel,
+      validationSplit: '80/20, non-temporal',
+    };
+  }
   return (
     <section id="phase3" style={{ background: '#000000' }}>
       {/* ── HERO PANEL ── */}
@@ -132,7 +163,7 @@ export default async function Phase3Section() {
             <strong style={{ color: '#f5f5f7', fontWeight: 500 }}>early-stage signals only</strong>.
             Each cluster receives a Growth Potential Score (0–100) based on Phase 2 relationships.
             <br /><br />
-            These scores support relative comparison across emerging technologies — not prediction — and are computed without using any future outcome data.
+            These rankings are historical model-based assessments within the 2021–2023 observation cohort — not validated prospective forecasts. Under Path A, scoring inherits Phase 2 lifetime citation leakage and a retrospectively constructed taxonomy.
           </p>
 
           {/* Supporting note */}
@@ -253,7 +284,7 @@ export default async function Phase3Section() {
             ))}
           </ol>
 
-          {/* Muted footer: clarify no future outcome data is used */}
+          {/* Muted footer: clarify Path A cohort and leakage boundaries */}
           <p
             style={{
               fontSize: '13px',
@@ -265,7 +296,7 @@ export default async function Phase3Section() {
               marginRight: 'auto',
             }}
           >
-            No future outcome data is used at any step.
+            Scores apply fixed 1976-anchor models to the 2021–2023 cohort; under Path A, inherited lifetime citation leakage and retrospective clustering apply.
           </p>
         </div>
       </div>
@@ -281,10 +312,37 @@ export default async function Phase3Section() {
       <div id="phase3-outputs" style={{ background: '#000000', padding: '48px 24px', minHeight: 'calc(100vh - 52px)', display: 'flex', alignItems: 'center' }}>
         <div style={{ maxWidth: '1200px', margin: '0 auto', width: '100%' }}>
           {phase3Result.success && phase3Result.data ? (
-            <LeaderboardTable
-              leaderboard={phase3Result.data.leaderboard}
-              displayLimit={10}
-            />
+            <>
+              <div
+                data-testid="phase3-provenance-banner"
+                style={{
+                  background: 'rgba(255, 214, 10, 0.08)',
+                  border: '1px solid rgba(255, 214, 10, 0.32)',
+                  borderRadius: 14,
+                  padding: '14px 18px',
+                  marginBottom: 24,
+                }}
+              >
+                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10, marginBottom: 6 }}>
+                  <span style={{ fontSize: 11, fontWeight: 700, color: '#ffd60a', letterSpacing: '0.06em', textTransform: 'uppercase' }}>
+                    {phase3Result.data.provenance?.methodologyLabel ?? 'Historical Methodology Reproduction — Path A'}
+                  </span>
+                  {phase3Result.data.provenance?.phase3RunId && (
+                    <span style={{ fontSize: 11, color: '#a1a1a6', fontFamily: '"SF Mono","JetBrains Mono",monospace' }}>
+                      Run: {phase3Result.data.provenance.phase3RunId} · Track: {phase3Result.data.provenance.taxonomyTrack} · Phase 2: {phase3Result.data.provenance.phase2RunId}
+                    </span>
+                  )}
+                </div>
+                <p style={{ margin: 0, fontSize: 12, color: '#d1d5db', lineHeight: 1.55 }}>
+                  GPS rankings reproduce the historical Path A specification on canonical v2 TF-IDF clusters and are not validated forecasts of future commercial success; survival outputs are not calibrated real-world probabilities. Known limitations: lifetime citation leakage, 2021–2023 citation censoring, covariate shift (1976-anchor scaler), retrospective subject taxonomy, non-temporal model validation, historical ddof=0 inference volatility vs ddof=1 training volatility, and equal 1/3 GPS weighting.
+                </p>
+              </div>
+              <LeaderboardTable
+                leaderboard={phase3Result.data.leaderboard}
+                displayLimit={10}
+                validationMetrics={validationMetrics}
+              />
+            </>
           ) : (
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '48px 0' }}>
               <p style={{ fontSize: 14, color: '#6e6e73', textAlign: 'center' }}>

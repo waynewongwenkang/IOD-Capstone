@@ -4,37 +4,20 @@
  *
  * Returns enriched cluster details used by the ChartPair drilldown panel:
  *   - clusterName
- *   - topTerms (from top_terms_by_cluster_tfidf.parquet)
- *   - topCpcTokens: top-10 CPC tokens with freq (from sampled_preload_cpc_full.parquet)
- *   - samplePatents: up to 10 patents with title + abstract + cpc_tokens
+ *   - topTerms (from phase1_top_terms)
+ *   - topCpcTokens: top-10 CPC tokens with freq (from phase1_patent_cpc)
+ *   - samplePatents: up to 10 patents with title + cpc_tokens (from phase1_cluster_assignments + phase1_patent_lookup + phase1_patent_cpc)
  *
  * Query params:
  *   ?year=YYYY  — when present, restricts topCpcTokens and samplePatents to that year only.
  *
- * Data sources (all from data/outputs/phase1/):
- *   - cluster_assignments.parquet      (patent_id, clusterId, year, title, clusterName)
- *   - top_terms_by_cluster_tfidf.parquet (cluster_id, top_terms)
- *   - sampled_preload_cpc_full.parquet  (patent_id, year, title, abstract, cpc_tokens)
- *
- * Leakage prevention: structural Phase 1 outputs only — no growth labels or Phase 2 features.
+ * Data source: data/projectDuckDB.duckdb (READ_ONLY)
  *
  * @module api/phase1/cluster/drilldown
  */
 
 import { NextResponse } from 'next/server';
-import path from 'path';
-import { readFile } from 'fs/promises';
-
-const PHASE1_DIR = path.join(process.cwd(), 'data', 'outputs', 'phase1');
-const ASSIGNMENTS_PARQUET = path.join(PHASE1_DIR, 'cluster_assignments.parquet');
-const TOP_TERMS_PARQUET  = path.join(PHASE1_DIR, 'top_terms_by_cluster_tfidf.parquet');
-const CPC_FULL_PARQUET   = path.join(PHASE1_DIR, 'sampled_preload_cpc_full.parquet');
-const SUMMARY_PATH       = path.join(PHASE1_DIR, 'phase1_summary.json');
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function tryRequireDuckDB(): any | null {
-  try { return require('duckdb'); } catch { return null; }
-}
+import { checkTaxonomyCompatibility, queryProjectDuckDB } from '@/lib/project-duckdb';
 
 /** Strip trailing TF-IDF score from term strings: "term (1234.5)" → "term" */
 function stripScore(s: string): string {
@@ -45,50 +28,19 @@ function stripScore(s: string): string {
 function parseTopTerms(raw: unknown): string[] {
   if (!raw) return [];
   if (Array.isArray(raw)) return (raw as unknown[]).map((s) => stripScore(String(s))).filter(Boolean);
+  const str = String(raw).trim();
+  if (!str) return [];
+  if (str.includes('|') && !str.startsWith('[')) {
+    return str.split('|').map((s) => stripScore(s)).filter(Boolean);
+  }
   try {
-    const inner = String(raw).trim().replace(/^\[|\]$/g, '');
+    const inner = str.replace(/^\[|\]$/g, '');
     const items = inner.match(/'[^']*'|"[^"]*"/g) ?? [];
-    return items.map((s) => stripScore(s.replace(/^['"]/,'').replace(/['"]$/,''))).filter(Boolean);
+    return items.map((s) => stripScore(s.replace(/^['"]/, '').replace(/['"]$/, ''))).filter(Boolean);
   } catch {
     return [];
   }
 }
-
-/**
- * Parse cpc_tokens: handles space-separated string OR DuckDB LIST / JS array.
- * Returns individual tokens filtered to non-empty strings.
- */
-function parseCpcTokens(raw: unknown): string[] {
-  if (!raw) return [];
-  if (Array.isArray(raw)) return (raw as unknown[]).map(String).filter(Boolean);
-  const str = String(raw).trim();
-  if (!str) return [];
-  // JSON array stringification?
-  if (str.startsWith('[')) {
-    try {
-      const parsed = JSON.parse(str);
-      if (Array.isArray(parsed)) return parsed.map(String).filter(Boolean);
-    } catch { /* fall through */ }
-  }
-  // Space-separated (common for CPC codes)
-  return str.split(/\s+/).filter(Boolean);
-}
-
-/** Aggregate CPC token frequency from an array of raw cpc_tokens values. */
-function aggregateCpcFreq(rawValues: unknown[]): { token: string; freq: number }[] {
-  const freq = new Map<string, number>();
-  for (const raw of rawValues) {
-    for (const token of parseCpcTokens(raw)) {
-      freq.set(token, (freq.get(token) ?? 0) + 1);
-    }
-  }
-  return Array.from(freq.entries())
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 10)
-    .map(([token, freq]) => ({ token, freq }));
-}
-
-// ── Route handler ────────────────────────────────────────────────────────────
 
 export async function GET(
   request: Request,
@@ -105,142 +57,130 @@ export async function GET(
 
   const { searchParams } = new URL(request.url);
   const yearParam = searchParams.get('year');
-  const selectedYear: number | null = yearParam ? Number(yearParam) : null;
-
-  const duckdb = tryRequireDuckDB();
-
-  if (!duckdb) {
-    // ── JSON-only fallback (no DuckDB) ────────────────────────────────────────
-    try {
-      const raw = await readFile(SUMMARY_PATH, 'utf-8');
-      const json = JSON.parse(raw) as { clusters?: any[] };
-      const cluster = (json?.clusters ?? []).find((c: any) => Number(c.clusterId) === clusterId);
-      if (!cluster) {
-        return NextResponse.json(
-          { success: false, error: { code: 'NOT_FOUND', message: 'Cluster not found' } },
-          { status: 404 }
-        );
-      }
-      return NextResponse.json({
-        success: true,
-        data: {
-          clusterId,
-          clusterName: cluster.clusterName ?? `Cluster ${clusterId}`,
-          topTerms: cluster.topTerms ?? [],
-          topCpcTokens: [],
-          samplePatents: [],
-        },
-      });
-    } catch {
-      return NextResponse.json(
-        { success: false, error: { code: 'DUCKDB_NOT_AVAILABLE', message: 'DuckDB unavailable' } },
-        { status: 500 }
-      );
-    }
+  const expectedName = searchParams.get('expectedName');
+  const expectedTrack = searchParams.get('expectedTrack');
+  const expectedRunId = searchParams.get('expectedRunId');
+  const standalone = searchParams.get('standalone') === '1' || searchParams.get('standalone') === 'true';
+  const yearNum = yearParam !== null ? Number(yearParam) : null;
+  if (yearParam !== null && (Number.isNaN(yearNum) || !Number.isInteger(yearNum))) {
+    return NextResponse.json(
+      { success: false, error: { code: 'INVALID_YEAR', message: 'year must be an integer' } },
+      { status: 400 }
+    );
   }
 
-  // ── DuckDB queries (in-memory) ────────────────────────────────────────────
-  const db = new duckdb.Database(':memory:');
-  const conn = db.connect();
-
-  const posixAssign   = ASSIGNMENTS_PARQUET.replace(/\\/g, '/');
-  const posixTerms    = TOP_TERMS_PARQUET.replace(/\\/g, '/');
-  const posixCpcFull  = CPC_FULL_PARQUET.replace(/\\/g, '/');
-
-  const assignSrc  = `read_parquet('${posixAssign}')`;
-  const termsSrc   = `read_parquet('${posixTerms}')`;
-  const cpcSrc     = `read_parquet('${posixCpcFull}')`;
-
-  const yearFilter   = selectedYear ? `AND ca.year = ${selectedYear}` : '';
-  const cpcYearFilter = selectedYear ? `AND cpc.year = ${selectedYear}` : '';
-
   try {
+    const compat = await checkTaxonomyCompatibility(clusterId, {
+      expectedName,
+      expectedTrack,
+      expectedRunId,
+      standalone,
+    });
+    if (!compat.ok) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: {
+            code: compat.code,
+            message: compat.message,
+            details: compat.details,
+          },
+        },
+        { status: compat.status }
+      );
+    }
+
     // 1) Cluster name
-    const nameSql = `
-      SELECT ANY_VALUE(clusterName) AS clusterName
-      FROM ${assignSrc}
-      WHERE clusterId = ${clusterId}`;
-    const nameRow: any = await new Promise((resolve, reject) =>
-      conn.all(nameSql, (err: Error | null, rows?: any[]) =>
-        err ? reject(err) : resolve(rows?.[0] ?? null)
-      )
-    ).catch(() => null);
+    const clusterName = compat.actualName ?? `Cluster ${clusterId}`;
 
     // 2) Top terms
-    const ttSql = `
-      SELECT top_terms
-      FROM ${termsSrc}
-      WHERE cluster_id = ${clusterId}
-      LIMIT 1`;
-    const ttRow: any = await new Promise((resolve, reject) =>
-      conn.all(ttSql, (err: Error | null, rows?: any[]) =>
-        err ? reject(err) : resolve(rows?.[0] ?? null)
-      )
-    ).catch(() => null);
+    const ttRows = await queryProjectDuckDB<{ top_terms: string }>(
+      `SELECT top_terms FROM phase1_top_terms WHERE clusterId = ? LIMIT 1`,
+      [clusterId]
+    );
+    const topTerms = parseTopTerms(ttRows[0]?.top_terms ?? null);
 
-    // 3) Sample patents joined with CPC full data
-    //    cast both patent_id to VARCHAR for safe join across parquet type differences
-    const sampleSql = `
-      SELECT
-        ca.patent_id,
-        ca.year,
-        ca.title,
-        cpc.abstract,
-        cpc.cpc_tokens
-      FROM ${assignSrc} ca
-      INNER JOIN ${cpcSrc} cpc
-        ON CAST(ca.patent_id AS VARCHAR) = CAST(cpc.patent_id AS VARCHAR)
-      WHERE ca.clusterId = ${clusterId}
-        ${yearFilter}
-      ORDER BY RANDOM()
-      LIMIT 10`;
-    const sampleRows: any[] = await new Promise<any[]>((resolve, reject) =>
-      conn.all(sampleSql, (err: Error | null, rows?: any[]) =>
-        err ? reject(err) : resolve(rows || [])
-      )
-    ).catch(() => [] as any[]);
+    // 3) Sample patents (up to 10)
+    const sampleSql = yearNum !== null
+      ? `
+        SELECT
+          ca.patent_id,
+          COALESCE(pl.year, ca.year) AS year,
+          COALESCE(pl.title, ca.title) AS title,
+          COALESCE(STRING_AGG(DISTINCT cpc.cpc_code, ' '), '') AS cpc_tokens
+        FROM phase1_cluster_assignments ca
+        LEFT JOIN phase1_patent_lookup pl ON pl.patent_id = ca.patent_id
+        LEFT JOIN phase1_patent_cpc cpc ON cpc.patent_id = ca.patent_id
+        WHERE ca.clusterId = ? AND ca.year = ?
+        GROUP BY ca.patent_id, COALESCE(pl.year, ca.year), COALESCE(pl.title, ca.title)
+        LIMIT 10`
+      : `
+        SELECT
+          ca.patent_id,
+          COALESCE(pl.year, ca.year) AS year,
+          COALESCE(pl.title, ca.title) AS title,
+          COALESCE(STRING_AGG(DISTINCT cpc.cpc_code, ' '), '') AS cpc_tokens
+        FROM phase1_cluster_assignments ca
+        LEFT JOIN phase1_patent_lookup pl ON pl.patent_id = ca.patent_id
+        LEFT JOIN phase1_patent_cpc cpc ON cpc.patent_id = ca.patent_id
+        WHERE ca.clusterId = ?
+        GROUP BY ca.patent_id, COALESCE(pl.year, ca.year), COALESCE(pl.title, ca.title)
+        LIMIT 10`;
 
-    // 4) Fetch raw cpc_tokens for the cluster (for freq aggregation in JS)
-    //    limit to prevent excessive memory usage; 3000 rows is enough for token stats
-    const cpcTokensSql = `
-      SELECT cpc.cpc_tokens
-      FROM ${assignSrc} ca
-      INNER JOIN ${cpcSrc} cpc
-        ON CAST(ca.patent_id AS VARCHAR) = CAST(cpc.patent_id AS VARCHAR)
-      WHERE ca.clusterId = ${clusterId}
-        ${cpcYearFilter}
-      LIMIT 3000`;
-    const cpcTokenRows: any[] = await new Promise<any[]>((resolve, reject) =>
-      conn.all(cpcTokensSql, (err: Error | null, rows?: any[]) =>
-        err ? reject(err) : resolve(rows || [])
-      )
-    ).catch(() => [] as any[]);
+    const sampleParams = yearNum !== null ? [clusterId, yearNum] : [clusterId];
+    const sampleRows = await queryProjectDuckDB<{
+      patent_id: string;
+      year: number | bigint;
+      title: string;
+      cpc_tokens: string;
+    }>(sampleSql, sampleParams);
 
-    try { conn.close(); } catch { /* ignore */ }
-    try { db.close(); }  catch { /* ignore */ }
+    // 4) Top-10 CPC tokens with freq
+    const cpcSql = yearNum !== null
+      ? `
+        SELECT cpc.cpc_code AS token, COUNT(*) AS freq
+        FROM phase1_cluster_assignments ca
+        INNER JOIN phase1_patent_cpc cpc ON cpc.patent_id = ca.patent_id
+        WHERE ca.clusterId = ? AND ca.year = ?
+        GROUP BY cpc.cpc_code
+        ORDER BY freq DESC
+        LIMIT 10`
+      : `
+        SELECT cpc.cpc_code AS token, COUNT(*) AS freq
+        FROM phase1_cluster_assignments ca
+        INNER JOIN phase1_patent_cpc cpc ON cpc.patent_id = ca.patent_id
+        WHERE ca.clusterId = ?
+        GROUP BY cpc.cpc_code
+        ORDER BY freq DESC
+        LIMIT 10`;
 
-    const topTerms = parseTopTerms(ttRow?.top_terms ?? ttRow?.topTerms ?? null);
-    const topCpcTokens = aggregateCpcFreq(cpcTokenRows.map((r) => r.cpc_tokens));
+    const cpcParams = yearNum !== null ? [clusterId, yearNum] : [clusterId];
+    const cpcRows = await queryProjectDuckDB<{ token: string; freq: number | bigint }>(cpcSql, cpcParams);
+
+    const topCpcTokens = cpcRows.map((r) => ({
+      token: String(r.token),
+      freq: Number(r.freq),
+    }));
 
     return NextResponse.json({
       success: true,
       data: {
         clusterId,
-        clusterName: nameRow?.clusterName ?? `Cluster ${clusterId}`,
+        clusterName,
+        taxonomyTrack: compat.dbTrack,
+        analyticalRunId: compat.analyticalRunId,
         topTerms,
         topCpcTokens,
         samplePatents: sampleRows.map((r) => ({
-          patent_id: r.patent_id,
+          patent_id: String(r.patent_id ?? ''),
           year: Number(r.year),
           title: String(r.title ?? ''),
-          abstract: String(r.abstract ?? ''),
-          cpc_tokens: r.cpc_tokens,
+          abstract: '',
+          cpc_tokens: String(r.cpc_tokens ?? ''),
         })),
       },
     });
   } catch (err: unknown) {
-    try { conn.close(); } catch { /* ignore */ }
-    try { db.close(); }  catch { /* ignore */ }
     const msg = err instanceof Error ? err.message : 'Query failed';
     return NextResponse.json(
       { success: false, error: { code: 'QUERY_FAILED', message: msg } },

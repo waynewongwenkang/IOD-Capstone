@@ -41,19 +41,15 @@
  */
 
 import { NextResponse } from 'next/server';
-import path from 'path';
 import { access } from 'fs/promises';
 
 import type { ApiResponse, Phase3ClusterDetail } from '@/types';
-
-// ── Paths ─────────────────────────────────────────────────────────────────────
-
-const PHASE3_DIR  = path.join(process.cwd(), 'data', 'outputs', 'phase3');
-const PHASE1_DIR  = path.join(process.cwd(), 'data', 'outputs', 'phase1');
-
-const SCORED_PARQUET     = path.join(PHASE3_DIR, 'phase3_scored_clusters.parquet');
-const TOP_TERMS_PARQUET  = path.join(PHASE1_DIR, 'top_terms_by_cluster_tfidf.parquet');
-const ASSIGNMENTS_PARQUET = path.join(PHASE1_DIR, 'cluster_assignments.parquet');
+import {
+  resolveActivePhase3Run,
+  Phase3RunUnavailableError,
+  type ActivePhase3Run,
+} from '@/lib/phase3-run';
+import { provenanceProvider, queryProjectDuckDB } from '@/lib/project-duckdb';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -103,10 +99,26 @@ export async function GET(
   { params }: { params: { id: string } },
 ) {
   const clusterId = Number(params?.id);
-  if (!Number.isFinite(clusterId) || clusterId < 0) {
+  if (!Number.isFinite(clusterId) || !Number.isInteger(clusterId) || clusterId < 0) {
     return NextResponse.json<ApiResponse<Phase3ClusterDetail>>(
       { success: false, error: { code: 'INVALID_ID', message: 'Cluster id must be a non-negative integer' } },
       { status: 400 },
+    );
+  }
+
+  let run: ActivePhase3Run;
+  try {
+    run = resolveActivePhase3Run();
+  } catch (err) {
+    if (err instanceof Phase3RunUnavailableError) {
+      return NextResponse.json<ApiResponse<Phase3ClusterDetail>>(
+        { success: false, error: { code: err.code, message: err.message } },
+        { status: err.code === 'TAXONOMY_MISMATCH' ? 409 : 503 },
+      );
+    }
+    return NextResponse.json<ApiResponse<Phase3ClusterDetail>>(
+      { success: false, error: { code: 'PHASE3_RUN_UNAVAILABLE', message: String(err) } },
+      { status: 503 },
     );
   }
 
@@ -118,28 +130,20 @@ export async function GET(
     );
   }
 
-  const [hasScored, hasTopTerms, hasAssignments] = await Promise.all([
-    fileExists(SCORED_PARQUET),
-    fileExists(TOP_TERMS_PARQUET),
-    fileExists(ASSIGNMENTS_PARQUET),
-  ]);
-
-  if (!hasScored) {
+  if (!(await fileExists(run.files.scoredClustersParquet))) {
     return NextResponse.json<ApiResponse<Phase3ClusterDetail>>(
-      { success: false, error: { code: 'DATA_NOT_READY', message: 'phase3_scored_clusters.parquet not found' } },
+      { success: false, error: { code: 'DATA_NOT_READY', message: 'phase3_scored_clusters.parquet not found for active run' } },
       { status: 503 },
     );
   }
 
-  const scoredPath      = SCORED_PARQUET.replace(/\\/g, '/');
-  const topTermsPath    = TOP_TERMS_PARQUET.replace(/\\/g, '/');
-  const assignmentsPath = ASSIGNMENTS_PARQUET.replace(/\\/g, '/');
+  const scoredPath = run.files.scoredClustersParquet.replace(/\\/g, '/');
 
   const db   = new duckdb.Database(':memory:');
   const conn = db.connect();
 
   try {
-    // ── 1. Scoring fields from phase3_scored_clusters.parquet ─────────────
+    // ── 1. Scoring + canonical Taxonomy C terms/title from phase3_scored_clusters.parquet ──
     const scoreSql = `
       SELECT
         cluster_name,
@@ -148,7 +152,9 @@ export async function GET(
         CAST(survival_pct_rank      AS DOUBLE) AS survival_pct_rank,
         CAST(impact_pct_rank        AS DOUBLE) AS impact_pct_rank,
         CAST(quality_pct_rank       AS DOUBLE) AS quality_pct_rank,
-        summary_band
+        summary_band,
+        top_terms,
+        sample_title
       FROM read_parquet('${scoredPath}')
       WHERE CAST(cluster_label AS BIGINT) = ${clusterId}
       LIMIT 1`;
@@ -163,79 +169,78 @@ export async function GET(
     }
     const sc = scoreRows[0];
 
-    // ── 2. Full top terms from Phase 1 top_terms_by_cluster_tfidf.parquet ─
-    let topTerms: string[] = [];
-    if (hasTopTerms) {
-      const ttSql = `
-        SELECT top_terms
-        FROM read_parquet('${topTermsPath}')
-        WHERE CAST(cluster_id AS BIGINT) = ${clusterId}
-        LIMIT 1`;
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const ttRows = await promiseQuery<Record<string, any>>(conn, ttSql).catch(() => []);
-      topTerms = parseTopTerms(ttRows[0]?.top_terms ?? null);
-    }
-
-    // ── 3. Representative patents: Phase 1 cluster_assignments, 2021–2023 ─
-    // Titles come directly from cluster_assignments.parquet — no fabrication.
-    // Abstract is NOT present in this file; section is omitted by design.
-    //
-    // Deduplication rule:
-    //   1. Filter to clusterId and year 2021–2023, exclude null/empty titles.
-    //   2. Compute a normalised title key: LOWER(TRIM(title)).
-    //   3. Deduplicate: keep one row per normalised key (MIN patent_id as
-    //      a stable tiebreaker within the same normalised title).
-    //   4. De-prioritise reissue patents (patent_id starting with 'RE') so
-    //      they are only shown when no other distinct titles are available.
-    //      This is done by sorting: non-RE rows first (is_reissue = 0),
-    //      then by year DESC within each group.
-    //   5. Select up to 3 rows after deduplication and prioritisation.
-    const repPatents: Phase3ClusterDetail['representativePatents'] = [];
-    if (hasAssignments) {
-      const patSql = `
-        WITH base AS (
-          SELECT
-            patent_id,
-            CAST(year AS BIGINT) AS year,
-            title,
-            LOWER(TRIM(title)) AS norm_title,
-            CASE WHEN UPPER(TRIM(patent_id)) LIKE 'RE%' THEN 1 ELSE 0 END AS is_reissue
-          FROM read_parquet('${assignmentsPath}')
-          WHERE CAST(clusterId AS BIGINT) = ${clusterId}
-            AND year BETWEEN 2021 AND 2023
-            AND title IS NOT NULL
-            AND TRIM(title) <> ''
-        ),
-        deduped AS (
-          -- One representative row per normalised title
-          -- MIN(patent_id) gives a stable non-RE preference when there are
-          -- multiple IDs for the same title wording.
-          SELECT
-            MIN(patent_id)  AS patent_id,
-            MAX(year)       AS year,
-            ANY_VALUE(title) AS title,
-            norm_title,
-            MIN(is_reissue) AS is_reissue
-          FROM base
-          GROUP BY norm_title
-        )
-        SELECT patent_id, year, title
-        FROM deduped
-        ORDER BY is_reissue ASC, year DESC
-        LIMIT 3`;
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const patRows = await promiseQuery<Record<string, any>>(conn, patSql).catch(() => []);
-      for (const r of patRows) {
-        repPatents.push({
-          patent_id: String(r.patent_id ?? ''),
-          year:      Number(r.year ?? 0),
-          title:     String(r.title ?? ''),
-        });
-      }
-    }
+    // ── 2. Top terms from canonical phase3_scored_clusters.top_terms ──
+    const topTerms: string[] = parseTopTerms(sc.top_terms ?? null);
 
     try { conn.close(); } catch { /* ignore */ }
     try { db.close();   } catch { /* ignore */ }
+
+    // ── 3. Representative patents: query canonical projectDuckDB.duckdb (READ_ONLY)
+    //       after verifying Phase 1 run provenance matches active Phase 3 run.
+    const repPatents: Phase3ClusterDetail['representativePatents'] = [];
+    let titlesSource: Phase3ClusterDetail['titlesSource'] = 'phase3_scored_clusters_sample_title';
+
+    try {
+      const p1Prov = await provenanceProvider.get();
+      if (p1Prov.analyticalRunId === run.phase1RunId) {
+        const patRows = await queryProjectDuckDB<{
+          patent_id: string;
+          year: number;
+          title: string;
+        }>(
+          `WITH base AS (
+             SELECT
+               patent_id,
+               CAST(year AS BIGINT) AS year,
+               title,
+               LOWER(TRIM(title)) AS norm_title,
+               CASE WHEN UPPER(TRIM(patent_id)) LIKE 'RE%' THEN 1 ELSE 0 END AS is_reissue
+             FROM phase1_cluster_assignments
+             WHERE CAST(clusterId AS BIGINT) = ?
+               AND year BETWEEN 2021 AND 2023
+               AND title IS NOT NULL
+               AND TRIM(title) <> ''
+           ),
+           deduped AS (
+             SELECT
+               MIN(patent_id) AS patent_id,
+               MAX(year) AS year,
+               ANY_VALUE(title) AS title,
+               norm_title,
+               MIN(is_reissue) AS is_reissue
+             FROM base
+             GROUP BY norm_title
+           )
+           SELECT patent_id, year, title
+           FROM deduped
+           ORDER BY is_reissue ASC, year DESC
+           LIMIT 3`,
+          [clusterId],
+        );
+
+        for (const r of patRows) {
+          repPatents.push({
+            patent_id: String(r.patent_id ?? ''),
+            year: Number(r.year ?? 0),
+            title: String(r.title ?? ''),
+          });
+        }
+        if (repPatents.length > 0) {
+          titlesSource = 'projectDuckDB_phase1_cluster_assignments';
+        }
+      }
+    } catch {
+      // Fall back to sample_title from same-taxonomy phase3_scored_clusters.parquet
+    }
+
+    if (repPatents.length === 0 && sc.sample_title && String(sc.sample_title).trim() !== '') {
+      repPatents.push({
+        patent_id: null,
+        year:      null,
+        title:     String(sc.sample_title).trim(),
+      });
+      titlesSource = 'phase3_scored_clusters_sample_title';
+    }
 
     const detail: Phase3ClusterDetail = {
       clusterId,
@@ -248,7 +253,14 @@ export async function GET(
       summaryBand:          String(sc.summary_band           ?? ''),
       topTerms,
       representativePatents: repPatents,
-      titlesSource:          'phase1_cluster_assignments',
+      titlesSource,
+      provenance: {
+        phase3RunId: run.phase3RunId,
+        phase2RunId: run.phase2RunId,
+        phase1RunId: run.phase1RunId,
+        taxonomyTrack: run.taxonomyTrack,
+        methodologyLabel: run.methodologyLabel,
+      },
     };
 
     return NextResponse.json<ApiResponse<Phase3ClusterDetail>>(

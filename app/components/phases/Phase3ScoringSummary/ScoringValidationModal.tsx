@@ -17,6 +17,18 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 
+export interface ScoringValidationMetrics {
+  heldOutSurvivalRocAuc?: number | null;
+  heldOutImpactR2?: number | null;
+  heldOutQualityR2?: number | null;
+  inSampleSurvivalRocAuc?: number | null;
+  phase2RunId?: string;
+  phase3RunId?: string;
+  taxonomyTrack?: string;
+  methodologyLabel?: string;
+  validationSplit?: string;
+}
+
 // ── Design tokens ──────────────────────────────────────────────────────────────
 
 const BG_OVERLAY  = 'rgba(0,0,0,0.72)';
@@ -36,59 +48,56 @@ const YELLOW       = '#ffd60a';
 
 const MONO = '"SF Mono","JetBrains Mono","Fira Code",monospace';
 
-// ── Validation data (exact values — do not modify) ────────────────────────────
+function formatMetric(value: number | null | undefined, digits = 6): string {
+  return typeof value === 'number' && Number.isFinite(value) ? value.toFixed(digits) : 'Unavailable';
+}
 
-const MODELS = [
-  {
-    id:           'survival',
-    label:        'Survival',
-    status:       'green' as const,
-    interpretation: 'Good held-out discrimination performance',
-    metrics: [
-      { label: 'Train ROC-AUC', value: '0.826' },
-      { label: 'Test ROC-AUC',  value: '0.842' },
-    ],
-  },
-  {
-    id:           'impact',
-    label:        'Impact',
-    status:       'green' as const,
-    interpretation: 'Strong held-out regression performance',
-    metrics: [
-      { label: 'Train R²',   value: '0.905' },
-      { label: 'Test R²',    value: '0.821' },
-      { label: 'Train RMSE', value: '0.319' },
-      { label: 'Test RMSE',  value: '0.443' },
-      { label: 'Train MAE',  value: '0.218' },
-      { label: 'Test MAE',   value: '0.234' },
-    ],
-  },
-  {
-    id:           'quality',
-    label:        'Quality',
-    status:       'yellow' as const,
-    interpretation: 'Weaker held-out regression performance; interpret more cautiously',
-    metrics: [
-      { label: 'Train R²',   value: '0.604' },
-      { label: 'Test R²',    value: '-0.319' },
-      { label: 'Train RMSE', value: '0.057' },
-      { label: 'Test RMSE',  value: '0.096' },
-      { label: 'Train MAE',  value: '0.040' },
-      { label: 'Test MAE',   value: '0.046' },
-    ],
-  },
-] as const;
+function buildModels(metrics?: ScoringValidationMetrics) {
+  const heldOutSurv = metrics?.heldOutSurvivalRocAuc;
+  const heldOutImp = metrics?.heldOutImpactR2;
+  const heldOutQual = metrics?.heldOutQualityR2;
+  const inSampleSurv = metrics?.inSampleSurvivalRocAuc;
 
-const METHODOLOGY = [
-  'Baseline anchor year: 1976',
-  'Validation split: 70/30 train/test',
-  'Random state: 42',
-  'Survival split was stratified',
-  'Final 2021–2023 scoring still uses the full baseline sample models',
-] as const;
-
-const TAKEAWAY =
-  'Overall, the survival and impact components show reasonable held-out performance, while the quality component is weaker and should be interpreted more cautiously.';
+  return [
+    {
+      id: 'survival',
+      label: 'Survival',
+      status: (typeof heldOutSurv === 'number' && heldOutSurv >= 0.7 ? 'green' : 'yellow') as 'green' | 'yellow',
+      interpretation:
+        typeof heldOutSurv === 'number'
+          ? 'Held-out 80/20 discrimination from active Phase 2 run; full 1976 in-sample AUC shown separately'
+          : 'Active-run survival validation metric unavailable',
+      metrics: [
+        { label: 'Held-out ROC-AUC (80/20)', value: formatMetric(heldOutSurv) },
+        { label: 'In-sample ROC-AUC (1976)', value: formatMetric(inSampleSurv) },
+      ],
+    },
+    {
+      id: 'impact',
+      label: 'Impact',
+      status: (typeof heldOutImp === 'number' && heldOutImp >= 0.7 ? 'green' : 'yellow') as 'green' | 'yellow',
+      interpretation:
+        typeof heldOutImp === 'number'
+          ? 'Held-out 80/20 Ridge regression R² from active Phase 2 run'
+          : 'Active-run impact validation metric unavailable',
+      metrics: [
+        { label: 'Held-out R² (80/20)', value: formatMetric(heldOutImp) },
+      ],
+    },
+    {
+      id: 'quality',
+      label: 'Quality',
+      status: 'yellow' as const,
+      interpretation:
+        typeof heldOutQual === 'number'
+          ? 'Moderate held-out 80/20 Ridge R²; subject to Path A lifetime citation leakage'
+          : 'Active-run quality validation metric unavailable',
+      metrics: [
+        { label: 'Held-out R² (80/20)', value: formatMetric(heldOutQual) },
+      ],
+    },
+  ];
+}
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -119,8 +128,22 @@ function MetricRow({ label, value }: { label: string; value: string }) {
 
 // ── Main component ────────────────────────────────────────────────────────────
 
-export default function ScoringValidationModal() {
+export default function ScoringValidationModal({
+  validationMetrics,
+}: {
+  validationMetrics?: ScoringValidationMetrics;
+}) {
   const [open, setOpen] = useState(false);
+  const models = buildModels(validationMetrics);
+  const methodologyLines = [
+    'Baseline anchor year: 1976',
+    `Validation split: ${validationMetrics?.validationSplit ?? '80/20, non-temporal'}`,
+    `Active Phase 2 run: ${validationMetrics?.phase2RunId ?? 'Unavailable'}`,
+    `Active Phase 3 run: ${validationMetrics?.phase3RunId ?? 'Unavailable'} (Track: ${validationMetrics?.taxonomyTrack ?? 'Unavailable'})`,
+    '2021–2023 cohort scoring applies full 1976-anchor models; held-out (80/20) and in-sample (1976) metrics are reported separately below',
+  ];
+  const takeaway =
+    'Metrics reflect the active canonical Taxonomy C Path A baseline. Survival outputs are not calibrated real-world probabilities, and all Path A models inherit lifetime citation leakage and 1976-to-2021 covariate shift.';
 
   // Close on Escape
   const handleKey = useCallback((e: KeyboardEvent) => {
@@ -175,7 +198,7 @@ export default function ScoringValidationModal() {
 
         <span style={{ width: 1, height: 14, background: BORDER_MID, flexShrink: 0 }} />
 
-        {MODELS.map((m) => (
+        {models.map((m) => (
           <span
             key={m.id}
             style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
@@ -250,7 +273,7 @@ export default function ScoringValidationModal() {
                   Model Scoring Matrix
                 </h4>
                 <p style={{ fontSize: 13, color: TEXT_SUPPORT, margin: 0 }}>
-                  Held-out validation summary for the baseline 1976 anchor
+                  {validationMetrics?.methodologyLabel ?? 'Historical Methodology Reproduction — Path A'} · Baseline 1976 anchor
                 </p>
               </div>
               <button
@@ -297,7 +320,7 @@ export default function ScoringValidationModal() {
                 Split methodology
               </p>
               <ul style={{ margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 6 }}>
-                {METHODOLOGY.map((line) => (
+                {methodologyLines.map((line) => (
                   <li
                     key={line}
                     style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}
@@ -318,7 +341,7 @@ export default function ScoringValidationModal() {
                 marginBottom:        20,
               }}
             >
-              {MODELS.map((m) => {
+              {models.map((m) => {
                 const accent = statusColor(m.status);
                 return (
                   <div
@@ -386,7 +409,7 @@ export default function ScoringValidationModal() {
               }}
             >
               <p style={{ fontSize: 13, color: TEXT_SUPPORT, lineHeight: 1.6, margin: 0 }}>
-                {TAKEAWAY}
+                {takeaway}
               </p>
             </div>
 

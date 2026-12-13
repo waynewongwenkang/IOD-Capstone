@@ -25,7 +25,7 @@ import { DATASET_START_YEAR } from '@/constants/analysis';
 const DATASET_METADATA: DatasetMetadata = {
   source: 'PatentView',
   provenance: 'United States Patent and Trademark Office (USPTO)',
-  timeCoverage: { start: DATASET_START_YEAR, end: 2024 },
+  timeCoverage: { start: DATASET_START_YEAR, end: 2025 },
   fieldsUsed: ['title', 'abstract', 'publicationYear'],
   recordCount: 9_361_444,
 };

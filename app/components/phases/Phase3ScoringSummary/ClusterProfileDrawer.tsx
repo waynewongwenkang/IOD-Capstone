@@ -154,7 +154,7 @@ export default function ClusterProfileDrawer({ clusterId, preview, onClose }: Pr
     ? Math.round(detail.qualityPctRank * 100)
     : (preview?.qualityPct ?? 0);
   const headerBand     = detail?.summaryBand     ?? preview?.summaryBand     ?? '';
-  const headerTerms    = detail?.topTerms        ?? preview?.topTerms        ?? [];
+  const headerTerms    = detail?.topTerms?.length ? detail.topTerms : (preview?.topTerms ?? []);
 
   return (
     <>
@@ -369,7 +369,11 @@ export default function ClusterProfileDrawer({ clusterId, preview, onClose }: Pr
               padding:      '22px 24px',
             }}
           >
-            <SectionLabel>Representative patents (2021–2023)</SectionLabel>
+            <SectionLabel>
+              {detail?.titlesSource === 'phase3_scored_clusters_sample_title'
+                ? 'Representative patent title'
+                : 'Representative patents (2021–2023)'}
+            </SectionLabel>
 
             {loading && !detail && (
               <p style={{ fontSize: 13, color: TEXT_MUTED }}>Loading…</p>
@@ -386,7 +390,7 @@ export default function ClusterProfileDrawer({ clusterId, preview, onClose }: Pr
                 <ol style={{ listStyle: 'none', padding: 0, margin: 0 }}>
                   {detail.representativePatents.map((pat, i) => (
                     <li
-                      key={pat.patent_id}
+                      key={pat.patent_id ?? `rep-${i}`}
                       style={{
                         display:       'flex',
                         flexDirection: 'column',
@@ -408,7 +412,7 @@ export default function ClusterProfileDrawer({ clusterId, preview, onClose }: Pr
                       >
                         {pat.title}
                       </span>
-                      {/* Patent ID + year — secondary metadata */}
+                      {/* Patent ID + year — secondary metadata (explicit unavailable state when null) */}
                       <span
                         style={{
                           fontSize:   12,
@@ -416,7 +420,9 @@ export default function ClusterProfileDrawer({ clusterId, preview, onClose }: Pr
                           fontFamily: MONO,
                         }}
                       >
-                        {pat.patent_id} &middot; {pat.year}
+                        {pat.patent_id !== null || pat.year !== null
+                          ? `${pat.patent_id ?? 'ID unavailable'} · ${pat.year ?? 'Year unavailable'}`
+                          : 'Patent ID & publication year unavailable in Phase 3 artifact'}
                       </span>
                     </li>
                   ))}
@@ -431,7 +437,11 @@ export default function ClusterProfileDrawer({ clusterId, preview, onClose }: Pr
             {/* Traceability note */}
             {detail && detail.representativePatents.length > 0 && (
               <p style={{ fontSize: 10, color: '#4a4a4f', marginTop: 14, lineHeight: 1.5 }}>
-                Distinct titles · Phase 1 cluster_assignments.parquet · 2021–2023 cohort
+                {detail.titlesSource === 'phase3_scored_clusters_sample_title'
+                  ? 'Representative title · phase3_scored_clusters.parquet'
+                  : detail.titlesSource === 'projectDuckDB_phase1_cluster_assignments'
+                    ? 'Distinct titles · projectDuckDB (phase1_cluster_assignments) · 2021–2023 cohort'
+                    : 'Distinct titles · Phase 1 cluster_assignments.parquet · 2021–2023 cohort'}
               </p>
             )}
           </div>

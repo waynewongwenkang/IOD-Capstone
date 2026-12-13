@@ -6,7 +6,10 @@ export async function GET(req: NextRequest) {
   const url = new URL(req.url);
   const model = (url.searchParams.get('model') || '').toUpperCase();
   if (!['H1','H2','H3'].includes(model)) {
-    return NextResponse.json({ success: false, error: 'invalid-model' }, { status: 400 });
+    return NextResponse.json(
+      { success: false, error: { code: 'INVALID_MODEL', message: 'model must be one of H1, H2, or H3' } },
+      { status: 400 }
+    );
   }
 
   try {
@@ -22,20 +25,16 @@ export async function GET(req: NextRequest) {
     } catch (e) {
       // ignore debug errors
     }
-    // Emit server-side debug logs to prove exact source mapping (dev-only)
-    try {
-      if (coefDebug) {
-        console.log('[Phase2 Drawer Debug] coefficient table =', coefDebug.tableName);
-        console.log('[Phase2 Drawer Debug] expected source file =', coefDebug.sourceFile);
-        console.log('[Phase2 Drawer Debug] schema =', coefDebug.schema);
-        console.log('[Phase2 Drawer Debug] first 5 rows =', coefDebug.firstRows);
-        console.log('[Phase2 Drawer Debug] selected hypothesis =', model);
-        console.log('[Phase2 Drawer Debug] selected coefficient column =', coefDebug.selectedColumn);
-        console.log('[Phase2 Drawer Debug] ordered query rows =', coefDebug.orderedQueryRows);
-        console.log('[Phase2 Drawer Debug] transformed payload =', coefDebug.transformed);
-      }
-    } catch (e) {
-      /* ignore logging errors */
+    // Emit server-side debug logs only when LOG_LEVEL === 'debug' in development
+    if (process.env.NODE_ENV === 'development' && process.env.LOG_LEVEL === 'debug' && coefDebug) {
+      console.log('[Phase2 Drawer Debug] coefficient table =', coefDebug.tableName);
+      console.log('[Phase2 Drawer Debug] expected source file =', coefDebug.sourceFile);
+      console.log('[Phase2 Drawer Debug] schema =', coefDebug.schema);
+      console.log('[Phase2 Drawer Debug] first 5 rows =', coefDebug.firstRows);
+      console.log('[Phase2 Drawer Debug] selected hypothesis =', model);
+      console.log('[Phase2 Drawer Debug] selected coefficient column =', coefDebug.selectedColumn);
+      console.log('[Phase2 Drawer Debug] ordered query rows =', coefDebug.orderedQueryRows);
+      console.log('[Phase2 Drawer Debug] transformed payload =', coefDebug.transformed);
     }
     // Map H1->target predictor mapping
     const map: Record<string, { predictor: string; target: string }> = {
@@ -57,6 +56,9 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json({ success: true, data: { coefTable, perf, predictor: cfg.predictor, target: cfg.target, coefDebug } });
   } catch (err) {
-    return NextResponse.json({ success: false, error: 'failed-loading-artifacts' }, { status: 500 });
+    return NextResponse.json(
+      { success: false, error: { code: 'FAILED_LOADING_ARTIFACTS', message: 'Failed loading Phase 2 analysis artifacts' } },
+      { status: 500 }
+    );
   }
 }

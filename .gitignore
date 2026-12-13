@@ -55,6 +55,7 @@ prisma/dev.db-journal
 .eslintcache
 .tsc-cache
 tsconfig.tsbuildinfo
+*.tsbuildinfo
 
 # Vercel
 .vercel
@@ -66,14 +67,29 @@ tsconfig.tsbuildinfo
 # Data outputs (large Parquet files)
 data/outputs/
 
+# Local DuckDB databases, temporary DB files, and large raw datasets
+*.duckdb
+*.duckdb.wal
+*.duckdb.tmp
+data/raw/*.tsv
+data/raw/*.csv
+data/raw/*.parquet
+
+# Local Transformers model cache
+.cache/
+
 # Local Google API credentials (desktop OAuth)
 tools/credentials.json
 tools/token.json
 
 # Temporary / debug artefacts
+.tmp/
 tmp_*
 tmp_screenshots/
 
 # Python bytecode
 **/__pycache__/
 *.pyc
+
+# Generated browser profiles and caches
+.vscode/chrome-debug-profile/

@@ -51,8 +51,16 @@ function resolveModelKey(modelName: string): string {
   return 'survival';
 }
 
+function formatMetricScore(value: number, metric: string): string {
+  const m = metric.toLowerCase();
+  if (m.includes('auc') || m === 'r2' || m.includes('r²')) {
+    return value.toFixed(4);
+  }
+  return value < 1.1 ? (value * 100).toFixed(1) + '%' : value.toFixed(4);
+}
+
 function MetricBadge({ value, metric }: { value: number; metric: string }) {
-  const display = value < 1.1 ? (value * 100).toFixed(1) + '%' : value.toFixed(3);
+  const display = formatMetricScore(value, metric);
   return (
     <div
       style={{
@@ -185,7 +193,7 @@ function PerformanceCard({
                   fontVariantNumeric: 'tabular-nums',
                 }}
               >
-                {r.value < 1.1 ? (r.value * 100).toFixed(1) + '%' : r.value.toFixed(3)}
+                {formatMetricScore(r.value, r.metric)}
               </span>
             </div>
           ))}

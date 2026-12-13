@@ -102,28 +102,7 @@ const STEP_ACCENT_COLORS: Record<string, string> = {
   '05': '#FFB020', // amber
 };
 
-const TECHNICAL_SETTINGS = [
-  {
-    title: 'TF-IDF vectorization',
-    items: ['Input text: cleaned patent titles and abstracts', 'Vectorizer settings: up to 100k features', 'N-grams: unigrams and bigrams'],
-  },
-  {
-    title: 'Dimensionality reduction',
-    items: ['Algorithm: truncated SVD', 'Applied before clustering to compress the text representation'],
-  },
-  {
-    title: 'Clustering parameters',
-    items: ['Algorithm: MiniBatchKMeans', 'K = 200', 'Random seed: 42'],
-  },
-  {
-    title: 'Selected preprocessing rules',
-    items: ['Lowercase text and remove punctuation', 'Merge titles, abstracts, and CPC text context for the clustering input', 'Apply reviewed patent-specific stopwords'],
-  },
-  {
-    title: 'Custom dictionary words',
-    items: ['Examples removed as legal boilerplate: apparatus, method', 'Extended with auto-generated structural stopwords from patent_auto_stopwords.txt'],
-  },
-] as const;
+// (Unused TECHNICAL_SETTINGS removed in V1.1; see Phase1TechSettingsModal.client.tsx)
 
 const OUTPUT_AND_VALIDATION_CARDS = [
   {

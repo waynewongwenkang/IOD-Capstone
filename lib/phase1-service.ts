@@ -29,6 +29,7 @@
  */
 
 import { readFile, access } from 'fs/promises';
+import { existsSync, readFileSync } from 'fs';
 import path from 'path';
 
 import { logger } from '@/lib/logger';
@@ -253,6 +254,47 @@ async function queryPhase1DuckDB(): Promise<Phase1Summary> {
  *
  * @returns {Promise<ApiResponse<Phase1Summary>>}
  */
+/**
+ * Enrich a Phase1Summary loaded from phase1_summary.json with authoritative
+ * taxonomyTrack and analyticalRunId verified against local manifests/labels.
+ * Never invents provenance: returns 'unknown' if no manifest/label match is found.
+ */
+export function enrichPhase1SummaryProvenance(data: Phase1Summary): Phase1Summary {
+  if (data.taxonomyTrack && data.analyticalRunId) return data;
+
+  const cluster68 = data.clusters?.find((c) => c.clusterId === 68);
+  const cluster0 = data.clusters?.find((c) => c.clusterId === 0);
+
+  for (const track of ['mpnet', 'tfidf'] as const) {
+    const manifestPath = path.join(PHASE1_DIR, track, `phase1_${track}_manifest.json`);
+    const labelsPath = path.join(PHASE1_DIR, track, `${track}_gemini_labels.csv`);
+    if (!existsSync(manifestPath) || !existsSync(labelsPath)) continue;
+
+    try {
+      const labelsText = readFileSync(labelsPath, 'utf8');
+      const has68 = cluster68 && labelsText.includes(`68,${cluster68.clusterName}`);
+      const has0 = cluster0 && labelsText.includes(`0,${cluster0.clusterName}`);
+      if (has68 || has0) {
+        const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+        const ts = String(manifest?.timestamp ?? '').trim();
+        return {
+          ...data,
+          taxonomyTrack: track,
+          analyticalRunId: ts ? `v2-${track}-${ts}` : `v2-${track}`,
+        };
+      }
+    } catch {
+      // ignore read errors
+    }
+  }
+
+  return {
+    ...data,
+    taxonomyTrack: data.taxonomyTrack ?? 'unknown',
+    analyticalRunId: data.analyticalRunId ?? 'unknown',
+  };
+}
+
 export async function getPhase1Summary(): Promise<ApiResponse<Phase1Summary>> {
   // ── Primary: DuckDB live query ───────────────────────────────────────────
   try {
@@ -283,7 +325,7 @@ export async function getPhase1Summary(): Promise<ApiResponse<Phase1Summary>> {
   // ── Fallback: pre-generated JSON ─────────────────────────────────────────
   try {
     const raw = await readFile(SUMMARY_PATH, 'utf-8');
-    const data = JSON.parse(raw) as Phase1Summary;
+    const data = enrichPhase1SummaryProvenance(JSON.parse(raw) as Phase1Summary);
 
     logger.info('phase1_summary_retrieved', {
       totalClusters: data.totalClusters,

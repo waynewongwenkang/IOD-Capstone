@@ -13,6 +13,10 @@
 import { NextResponse } from 'next/server';
 import { readOutputJson, outputExists } from '@/lib/db';
 import { logger } from '@/lib/logger';
+import { resolveActivePhase2Run } from '@/lib/phase2-run';
+import { resolveActivePhase3Run } from '@/lib/phase3-run';
+
+export const dynamic = 'force-dynamic';
 
 interface Phase1Summary {
   totalClusters: number;
@@ -29,8 +33,20 @@ interface Phase1Summary {
 export async function GET(): Promise<NextResponse> {
   try {
     const phase1Ready = outputExists('phase1/phase1_summary.json');
-    const phase2Ready = outputExists('phase2/phase2_summary.json');
-    const phase3Ready = outputExists('phase3/phase3_summary.json');
+    let phase2Ready = false;
+    try {
+      resolveActivePhase2Run();
+      phase2Ready = true;
+    } catch {
+      phase2Ready = false;
+    }
+    let phase3Ready = false;
+    try {
+      resolveActivePhase3Run();
+      phase3Ready = true;
+    } catch {
+      phase3Ready = false;
+    }
 
     const phase1Summary = phase1Ready
       ? readOutputJson<Phase1Summary>('phase1/phase1_summary.json')

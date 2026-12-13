@@ -15,11 +15,15 @@
  * @module lib/embedder
  */
 
+import path from 'path';
+
 // @xenova/transformers is ESM-only; using dynamic import() inside an async
 // function avoids the "require() of ES Module" crash that occurs when the
 // module is required synchronously at Next.js route compile time.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let _transformers: { pipeline: any; env: any } | null = null;
+
+export const MODEL_CACHE_DIR = path.join(process.cwd(), '.cache', 'transformers');
 
 async function getTransformers(): Promise<{ pipeline: any; env: any }> { // eslint-disable-line @typescript-eslint/no-explicit-any
   if (_transformers) return _transformers;
@@ -27,8 +31,10 @@ async function getTransformers(): Promise<{ pipeline: any; env: any }> { // esli
   const mod = await import('@xenova/transformers');
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   _transformers = { pipeline: (mod as any).pipeline, env: (mod as any).env };
-  _transformers.env.allowRemoteModels = true;
-  _transformers.env.allowLocalModels  = false;
+  _transformers.env.cacheDir = MODEL_CACHE_DIR;
+  _transformers.env.useFSCache = true;
+  _transformers.env.allowLocalModels = true;
+  _transformers.env.allowRemoteModels = process.env.TRANSFORMERS_OFFLINE !== '1';
   return _transformers;
 }
 

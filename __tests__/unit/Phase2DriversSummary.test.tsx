@@ -154,8 +154,8 @@ describe('ModelPerformanceCards', () => {
 
   it('displays ROC-AUC value', () => {
     render(<ModelPerformanceCards performance={MOCK_PERFORMANCE} />);
-    // 0.845 < 1.1 → "84.5%"
-    expect(screen.getByText('84.5%')).toBeInTheDocument();
+    // 0.845 formatted to 4 decimal places for ROC-AUC ("0.8450")
+    expect(screen.getByText('0.8450')).toBeInTheDocument();
   });
 
   it('renders an empty state message when no performance data', () => {

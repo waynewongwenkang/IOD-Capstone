@@ -438,6 +438,8 @@ export default function ShadcnDashboardBlock({ summary }: Props) {
           clusterId={selectedClusterId}
           year={selectedYear}
           clusterName={selectedClusterInfo?.clusterName ?? `Cluster ${selectedClusterId}`}
+          expectedTrack={summary.taxonomyTrack}
+          expectedRunId={summary.analyticalRunId}
           topTerms={selectedClusterInfo?.topTerms ?? []}
           onClearYear={() => setSelectedYear(null)}
         />
@@ -465,6 +467,8 @@ export default function ShadcnDashboardBlock({ summary }: Props) {
             clusterId={selectedClusterId}
             year={selectedYear}
             clusterName={selectedClusterInfo?.clusterName ?? `Cluster ${selectedClusterId}`}
+            expectedTrack={summary.taxonomyTrack}
+            expectedRunId={summary.analyticalRunId}
             topTerms={selectedClusterInfo?.topTerms ?? []}
             onClearYear={() => setSelectedYear(null)}
           />

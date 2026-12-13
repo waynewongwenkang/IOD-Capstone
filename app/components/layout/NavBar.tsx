@@ -44,7 +44,7 @@ export default function NavBar() {
   // (width transition) when navigating to /dashboard. Next may render the
   // nav in its active state immediately which prevents the CSS transition
   // from running; toggling after a tick forces the animation.
-  const [dashboardUnderlineActive, setDashboardUnderlineActive] = useState<boolean>(false);
+  const [_dashboardUnderlineActive, setDashboardUnderlineActive] = useState<boolean>(false);
   const [notebooksUnderlineActive, setNotebooksUnderlineActive] = useState<boolean>(false);
 
   const handleScroll = useCallback(() => {

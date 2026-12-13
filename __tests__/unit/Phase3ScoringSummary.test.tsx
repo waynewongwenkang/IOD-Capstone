@@ -7,12 +7,13 @@
  */
 
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 
 import ClusterScoreRow   from '../../app/components/phases/Phase3ScoringSummary/ClusterScoreRow';
 import RankedClusterList from '../../app/components/phases/Phase3ScoringSummary/RankedClusterList';
 import ScoringHeader     from '../../app/components/phases/Phase3ScoringSummary/ScoringHeader';
 import ScoringCaption    from '../../app/components/phases/Phase3ScoringSummary/ScoringCaption';
+import ScoringValidationModal from '../../app/components/phases/Phase3ScoringSummary/ScoringValidationModal';
 import Phase3ScoringSummary from '../../app/components/phases/Phase3ScoringSummary/index';
 
 import type { TechScore, Phase3Summary } from '../../types';
@@ -281,6 +282,44 @@ describe('Phase3ScoringSummary', () => {
   it('renders leaderboard rows via RankedClusterList', () => {
     render(<Phase3ScoringSummary summary={MOCK_SUMMARY} />);
     expect(screen.getAllByText(/^#[0-9]+$/).length).toBeGreaterThan(0);
+  });
+});
+
+// ── ScoringValidationModal ───────────────────────────────────────────────────
+
+describe('ScoringValidationModal', () => {
+  it('displays active-run held-out and in-sample metrics without hardcoded Taxonomy A values', () => {
+    render(
+      <ScoringValidationModal
+        validationMetrics={{
+          heldOutSurvivalRocAuc: 0.719697,
+          heldOutImpactR2: 0.823276,
+          heldOutQualityR2: 0.328345,
+          inSampleSurvivalRocAuc: 0.745672,
+          phase2RunId: 'v2-tfidf-pathA-20261213',
+          phase3RunId: 'v2-tfidf-pathA-20261213',
+          taxonomyTrack: 'tfidf',
+          methodologyLabel: 'Historical Methodology Reproduction — Path A',
+          validationSplit: '80/20, non-temporal',
+        }}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /model scoring matrix/i }));
+    expect(screen.getByRole('dialog', { name: /model scoring matrix/i })).toBeInTheDocument();
+    expect(screen.getByText('0.719697')).toBeInTheDocument();
+    expect(screen.getByText('0.823276')).toBeInTheDocument();
+    expect(screen.getByText('0.328345')).toBeInTheDocument();
+    expect(screen.getByText('0.745672')).toBeInTheDocument();
+    expect(screen.getByText(/80\/20, non-temporal/i)).toBeInTheDocument();
+    expect(screen.queryByText('0.842')).not.toBeInTheDocument();
+    expect(screen.queryByText('-0.319')).not.toBeInTheDocument();
+  });
+
+  it('displays Unavailable when active-run metrics are missing rather than inventing values', () => {
+    render(<ScoringValidationModal />);
+    fireEvent.click(screen.getByRole('button', { name: /model scoring matrix/i }));
+    expect(screen.getAllByText('Unavailable').length).toBeGreaterThanOrEqual(4);
   });
 });
 

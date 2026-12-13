@@ -36,12 +36,14 @@ import React, { useState } from 'react';
 import type { TechScore } from '@/types';
 import TopTermsCell from './TopTermsCell';
 import ClusterProfileDrawer from './ClusterProfileDrawer';
-import ScoringValidationModal from './ScoringValidationModal';
+import ScoringValidationModal, { type ScoringValidationMetrics } from './ScoringValidationModal';
 
 interface Props {
   leaderboard: TechScore[];
   /** Maximum rows to show. Default: 10 */
   displayLimit?: number;
+  /** Active-run model validation metrics for ScoringValidationModal */
+  validationMetrics?: ScoringValidationMetrics;
 }
 
 // ── Design tokens ─────────────────────────────────────────────────────────────
@@ -87,7 +89,7 @@ const TH_BASE: React.CSSProperties = {
 
 // ── Main component ────────────────────────────────────────────────────────────
 
-export default function LeaderboardTable({ leaderboard, displayLimit = 10 }: Props) {
+export default function LeaderboardTable({ leaderboard, displayLimit = 10, validationMetrics }: Props) {
   const rows = leaderboard.slice(0, displayLimit);
 
   // ── Drawer state ────────────────────────────────────────────────────────────
@@ -133,7 +135,7 @@ export default function LeaderboardTable({ leaderboard, displayLimit = 10 }: Pro
         </p>
 
         {/* ── Validation trigger ─────────────────────────────────────────── */}
-        <ScoringValidationModal />
+        <ScoringValidationModal validationMetrics={validationMetrics} />
       </div>
 
       {/* ── Table card ─────────────────────────────────────────────────────── */}

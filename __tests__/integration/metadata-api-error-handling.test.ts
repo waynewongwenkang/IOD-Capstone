@@ -70,7 +70,7 @@ describe('Metadata API - Error Handling & Validation', () => {
       expect(result.success).toBe(true);
       if (result.success) {
         expect(result.data.timeCoverage.start).toBe(1976);
-        expect(result.data.timeCoverage.end).toBe(2024);
+        expect(result.data.timeCoverage.end).toBe(2025);
         expect(result.data.timeCoverage.end).toBeGreaterThanOrEqual(
           result.data.timeCoverage.start
         );
@@ -142,7 +142,7 @@ describe('Metadata API - Error Handling & Validation', () => {
       const call = (logger.info as jest.Mock).mock.calls.find(
         (c) => c[0] === 'metadata_retrieved'
       );
-      expect(call?.[1].timeSpan).toBe('1976-2024');
+      expect(call?.[1].timeSpan).toBe('1976-2025');
     });
 
     it('should log recordCount', () => {

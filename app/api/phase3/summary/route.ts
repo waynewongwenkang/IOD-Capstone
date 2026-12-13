@@ -23,11 +23,18 @@ import { NextResponse } from 'next/server';
 import { getPhase3Summary } from '@/lib/phase3-service';
 import type { ApiResponse, Phase3Summary } from '@/types';
 
+export const dynamic = 'force-dynamic';
+
 export async function GET(): Promise<NextResponse<ApiResponse<Phase3Summary>>> {
   const result = await getPhase3Summary();
 
   if (!result.success) {
-    const status = result.error.code === 'PHASE3_NOT_READY' ? 503 : 500;
+    const status =
+      result.error.code === 'TAXONOMY_MISMATCH'
+        ? 409
+        : result.error.code === 'PHASE3_NOT_READY' || result.error.code === 'PHASE3_RUN_UNAVAILABLE'
+          ? 503
+          : 500;
     return NextResponse.json(result, { status });
   }
 

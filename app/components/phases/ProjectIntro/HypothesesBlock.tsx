@@ -8,7 +8,6 @@
  */
 
 import React from 'react';
-import HypothesisCard from './HypothesisCard';
 
 /**
  * HypothesesBlock

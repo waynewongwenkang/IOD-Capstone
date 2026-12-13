@@ -89,8 +89,8 @@ describe('ClusterCountSummary', () => {
         yearRange={YEAR_RANGE}
       />
     );
-    // 2024 - 1976 + 1 = 49 years
-    expect(screen.getByText('49 yrs')).toBeInTheDocument();
+    // 2025 - 1976 + 1 = 50 years
+    expect(screen.getByText('50 yrs')).toBeInTheDocument();
   });
 
   it('renders the correct year range label', () => {
@@ -102,7 +102,7 @@ describe('ClusterCountSummary', () => {
       />
     );
     expect(
-      screen.getByText('Historical coverage (1976–2024)')
+      screen.getByText('Historical coverage (1976–2025)')
     ).toBeInTheDocument();
   });
 
@@ -117,7 +117,7 @@ describe('ClusterCountSummary', () => {
     // Each stat card has a label. We check for 3 unique labels.
     expect(screen.getByText('Technology clusters identified')).toBeInTheDocument();
     expect(screen.getByText('Patents processed')).toBeInTheDocument();
-    expect(screen.getByText('Historical coverage (1976–2024)')).toBeInTheDocument();
+    expect(screen.getByText('Historical coverage (1976–2025)')).toBeInTheDocument();
   });
 });
 
@@ -149,7 +149,7 @@ describe('TopClustersList', () => {
   it('renders year range for each cluster', () => {
     render(<TopClustersList clusters={MOCK_CLUSTERS} />);
     // Wireless starts in 1990
-    expect(screen.getByText('1990–2024')).toBeInTheDocument();
+    expect(screen.getByText('1990–2025')).toBeInTheDocument();
   });
 
   it('respects the limit prop', () => {

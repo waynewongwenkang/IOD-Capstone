@@ -25,7 +25,8 @@ function valueFormatter(value: number) {
 
 export default function ShadcnDashboardChart({ data, selectedClusters, colors, onToggleCluster, showLegend = true, onYearSelect, selectedYear, yearTotals: _yearTotals, selectedClusterId, onClusterSelect }: Props) {
   return (
-    <div style={{ height: 380, position: 'relative' }} className="w-full">
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }} className="w-full">
+      <div style={{ height: 340, position: 'relative' }} className="w-full">
       <ResponsiveContainer width="100%" height="100%">
         <LineChart
           data={data}
@@ -151,12 +152,13 @@ export default function ShadcnDashboardChart({ data, selectedClusters, colors, o
           )}
         </LineChart>
       </ResponsiveContainer>
+      </div>
 
       {/* pinned tooltip overlay removed: tooltip already shows similar info on hover */}
 
       {/* Accessible legend with keyboard toggles (optional) */}
       {showLegend !== false && (
-        <div style={{ display: 'flex', gap: 8, marginTop: 8 }} role="list" aria-label="Chart legend">
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }} role="list" aria-label="Chart legend">
           {selectedClusters.map((c: any, i: number) => (
             <div key={`legend-${c.clusterId}`} role="listitem">
               <button
